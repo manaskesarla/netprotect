@@ -3,3 +3,4 @@ import { initializeApp } from 'firebase-admin/app';
 initializeApp();
 
 export { createHousehold, deleteHousehold } from './households.js';
+export { createPairingCode, redeemPairingCode, removeDevice } from './pairing.js';

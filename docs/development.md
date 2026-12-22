@@ -38,4 +38,4 @@ The 3D page needs Android System WebView 61 or newer, with WebGL 2. Update WebVi
 
 ## Real Firebase project
 
-Not created yet, so release builds can't sign in. Before creating one and enabling paid features, review current prices and set a budget alert. An alert does not cap spending. Never commit `google-services.json` or service account keys.
+Not created yet, so release builds can't sign in. Before creating one and enabling paid features, review current prices and set a budget alert. An alert does not cap spending. Pairing also needs the functions service account to have the Service Account Token Creator role, so it can make sign-in tokens. Never commit `google-services.json` or service account keys.

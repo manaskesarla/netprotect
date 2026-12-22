@@ -2,6 +2,7 @@ package com.netprotect.app.account
 
 import android.app.Application
 import android.net.ConnectivityManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,10 +12,14 @@ import androidx.lifecycle.viewModelScope
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.functions.FirebaseFunctionsException
 import com.netprotect.app.createBackend
+import com.netprotect.app.pairing.PairingCode
+import com.netprotect.app.pairing.Phone
+import com.netprotect.app.pairing.isDeviceUser
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.tasks.await
@@ -38,6 +43,10 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
     var error: String? by mutableStateOf(null)
         private set
     var notice: String? by mutableStateOf(null)
+        private set
+    var phones: List<Phone> by mutableStateOf(emptyList())
+        private set
+    var pairingCode: PairingCode? by mutableStateOf(null)
         private set
 
     init {
@@ -103,6 +112,34 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun newPairingCode() {
+        pairingCode = null
+        run {
+            val asked = SystemClock.elapsedRealtime()
+            val reply = backend.functions.getHttpsCallable("createPairingCode").call().await().getData() as Map<*, *>
+            pairingCode = PairingCode(
+                secret = reply["secret"] as String,
+                code = reply["code"] as String,
+                expiresAtElapsedMs = asked + (reply["expiresInSeconds"] as Number).toLong() * 1000,
+            )
+        }
+    }
+
+    fun forgetPairingCode() {
+        pairingCode = null
+    }
+
+    fun renamePhone(phone: Phone, name: String) {
+        val home = state as? AccountState.Home ?: return
+        // Not awaited: the change shows at once and is sent when there is a connection.
+        backend.db.document("households/${home.householdId}/devices/${phone.id}").update("name", name)
+            .addOnFailureListener { error = Failure.Other.message() }
+    }
+
+    fun removePhone(phone: Phone) = run {
+        backend.functions.getHttpsCallable("removeDevice").call(mapOf("deviceId" to phone.id)).await()
+    }
+
     fun deleteHousehold(typedName: String, password: String) {
         val home = state as? AccountState.Home ?: return
         if (typedName != home.name) { error = "Type the household name exactly."; return }
@@ -132,7 +169,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
         stopListening()
         val user = backend.auth.currentUser
         when {
-            user == null -> state = AccountState.SignedOut
+            user == null || isDeviceUser(user.uid) -> state = AccountState.SignedOut
             !user.isEmailVerified -> state = AccountState.Unverified(user.email.orEmpty())
             else -> watchUser(user.uid)
         }
@@ -158,6 +195,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
                     household?.remove()
                     watched = id
                     household = watchHousehold(id).also { listeners += it }
+                    listeners += watchPhones(id)
                 }
             }
     }
@@ -168,9 +206,25 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
             state = AccountState.Home(id, name, offline = snapshot.metadata.isFromCache)
         }
 
+    private fun watchPhones(id: String) = backend.db.collection("households/$id/devices")
+        .whereEqualTo("active", true)
+        .addSnapshotListener { snapshot, _ ->
+            phones = snapshot?.documents.orEmpty().map {
+                Phone(
+                    id = it.id,
+                    name = it.getString("name").orEmpty(),
+                    role = it.getString("role").orEmpty(),
+                    status = it.getString("status"),
+                    lastSeenMs = it.getTimestamp("lastSeenAt", ESTIMATE)?.toDate()?.time,
+                )
+            }.sortedBy { it.name }
+        }
+
     private fun stopListening() {
         listeners.forEach { it.remove() }
         listeners.clear()
+        phones = emptyList()
+        pairingCode = null
     }
 
     /** Runs one request at a time and turns failures into messages. */

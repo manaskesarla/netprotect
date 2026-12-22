@@ -76,6 +76,11 @@ dependencies {
     implementation(libs.firebase.functions)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.coroutines.play.services)
+    implementation(libs.camera.core)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
+    implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
 

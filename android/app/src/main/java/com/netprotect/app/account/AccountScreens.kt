@@ -31,6 +31,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.netprotect.app.pairing.AddPhone
+import com.netprotect.app.pairing.PhoneList
 
 /** Everything a viewer sees: sign-in, verification, household setup and the home screen. */
 @Composable
@@ -130,7 +132,7 @@ private fun CreateHousehold(account: AccountViewModel) {
     TextButton({ account.signOut() }, enabled = !account.busy) { Text("Sign out") }
 }
 
-private enum class HomePage { Cameras, Settings, Delete }
+private enum class HomePage { Cameras, AddPhone, Settings, Delete }
 
 @Composable
 private fun Home(account: AccountViewModel, state: AccountState.Home, onShowHouse: () -> Unit) {
@@ -144,12 +146,15 @@ private fun Home(account: AccountViewModel, state: AccountState.Home, onShowHous
     when (page) {
         HomePage.Cameras -> {
             Text("My cameras", style = MaterialTheme.typography.titleLarge)
-            Text("No phones added yet.")
-            var comingSoon by remember { mutableStateOf(false) }
-            Button({ comingSoon = true }, Modifier.fillMaxWidth()) { Text("Add phone") }
-            if (comingSoon) Text("Pairing arrives in step 2.")
+            PhoneList(account.phones, account::renamePhone, account::removePhone)
+            Button({ page = HomePage.AddPhone }, Modifier.fillMaxWidth()) { Text("Add phone") }
             OutlinedButton(onShowHouse, Modifier.fillMaxWidth()) { Text("3D house preview") }
             TextButton({ page = HomePage.Settings }) { Text("Settings") }
+        }
+        HomePage.AddPhone -> AddPhone(account.pairingCode, account.busy, account::newPairingCode) {
+            account.forgetPairingCode()
+            account.clearMessages()
+            page = HomePage.Cameras
         }
         HomePage.Settings -> {
             Button({ confirmingSignOut = true }, Modifier.fillMaxWidth(), enabled = !account.busy) { Text("Sign out") }

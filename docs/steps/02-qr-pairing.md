@@ -116,8 +116,10 @@ Inviting people. This step connects phones, not family members.
 
 ## Done when
 
-- [ ] QR and typed pairing both work.
-- [ ] Pairing takes under one minute in a normal test.
-- [ ] Used and expired codes are refused.
-- [ ] A sixth camera or sensor phone is refused.
-- [ ] A removed phone loses access immediately.
+- [ ] QR and typed pairing both work. (Typed pairing works. Scanning a QR code with a real camera is not tried.)
+- [ ] Pairing takes under one minute in a normal test. (Needs two real phones.)
+- [x] Used and expired codes are refused.
+- [x] A sixth camera or sensor phone is refused.
+- [x] A removed phone loses access immediately.
+
+Checked against the local Firebase emulators. Asking about saved recordings on a removed phone (task 2.7) waits for step 3, which creates them.

@@ -8,26 +8,56 @@ service cloud.firestore {
       allow get: if request.auth != null && request.auth.uid == userId;
     }
 
+    // pairingCodes and pairingAttempts have no rule: only server functions can touch them.
+
     match /households/{householdId} {
       // A household that is being deleted is closed to everyone.
+      function isOpen() {
+        return get(/databases/$(database)/documents/households/$(householdId)).data.deleting == false;
+      }
+
       function isMember() {
         return request.auth != null
           && exists(/databases/$(database)/documents/households/$(householdId)/members/$(request.auth.uid))
-          && get(/databases/$(database)/documents/households/$(householdId)).data.deleting == false;
+          && isOpen();
       }
 
-      allow get: if isMember();
+      // A paired phone, checked against its record every time, so removal is immediate.
+      function isActiveDevice() {
+        return request.auth != null
+          && request.auth.token.get('householdId', '') == householdId
+          && request.auth.uid == 'device_' + request.auth.token.get('deviceId', '')
+          && get(/databases/$(database)/documents/households/$(householdId)/devices/$(request.auth.token.deviceId)).data.active == true
+          && isOpen();
+      }
+
+      function isName(value) {
+        return value is string && value.size() >= 1 && value.size() <= 40;
+      }
+
+      allow get: if isMember() || isActiveDevice();
 
       // The owner may rename it. Nothing else can be changed from the app.
       allow update: if isMember()
         && resource.data.ownerId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
-        && request.resource.data.name is string
-        && request.resource.data.name.size() >= 1
-        && request.resource.data.name.size() <= 40;
+        && isName(request.resource.data.name);
 
       match /members/{userId} {
         allow read: if isMember();
+      }
+
+      match /devices/{deviceId} {
+        allow read: if isMember() || (isActiveDevice() && request.auth.token.deviceId == deviceId);
+
+        // The owner renames phones. A phone only reports that it is still there.
+        allow update: if (isMember()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+            && isName(request.resource.data.name))
+          || (isActiveDevice() && request.auth.token.deviceId == deviceId
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenAt', 'status'])
+            && request.resource.data.lastSeenAt == request.time
+            && request.resource.data.status in ['online', 'overheated']);
       }
     }
   }

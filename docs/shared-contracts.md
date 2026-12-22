@@ -24,8 +24,13 @@ Every step reads and writes these formats. Keeping them stable is what allows st
 | `households/{householdId}` | `version`, `name`, `ownerId`, `createdAt`, `deleting` |
 | `households/{householdId}/members/{userId}` | `version`, `role`, `joinedAt` |
 | `users/{userId}` | `version`, `householdId` |
+| `households/{householdId}/devices/{deviceId}` | The device format below, plus `active` |
+| `pairingCodes/{householdId}` | Hashed codes, expiry and use. Server only. |
+| `pairingAttempts/{hashed address}` | Count of wrong codes. Server only. |
 
-**All other household data goes under `households/{householdId}/`**, in the database and in storage. Deleting a household removes what is under that path, so data kept anywhere else would be left behind.
+**All other household data goes under `households/{householdId}/`**, in the database and in storage. Deleting a household removes what is under that path, so data kept anywhere else would be left behind. `pairingCodes` is the exception, and deletion removes it by name.
+
+A paired phone signs in as `device_{deviceId}`, with `householdId` and `deviceId` in its token. **Every rule that lets a phone in must also check that its record has `active` set to true**, as `isActiveDevice()` does.
 
 ## Device
 
@@ -43,6 +48,7 @@ Every step reads and writes these formats. Keeping them stable is what allows st
 
 - `role`: `camera`, `vibration` or `viewer`
 - `status`: `online`, `offline` or `overheated`
+- In the database, `lastSeenAt` is a server timestamp. A paired phone updates it every 30 seconds, and a phone silent for 90 seconds is shown as offline.
 
 ## Health report
 

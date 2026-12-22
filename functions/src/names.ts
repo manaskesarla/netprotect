@@ -9,3 +9,11 @@ export function householdName(value: unknown): string {
   }
   return name;
 }
+
+export function deviceName(value: unknown): string {
+  const name = typeof value === 'string' ? value.trim() : '';
+  if (name.length === 0 || name.length > MAX_NAME_LENGTH) {
+    throw new HttpsError('invalid-argument', `Give the phone a name of 1 to ${MAX_NAME_LENGTH} characters.`);
+  }
+  return name;
+}

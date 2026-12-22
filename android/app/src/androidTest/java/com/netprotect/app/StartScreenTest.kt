@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Rule
 import org.junit.Test
 
@@ -13,9 +14,11 @@ class StartScreenTest {
 
     @Test
     fun cameraButtonRespondsAndReturns() {
+        createBackend(InstrumentationRegistry.getInstrumentation().targetContext).auth.signOut()
         compose.setContent { NetProtectApp() }
         compose.onNodeWithText("Use as camera").performClick()
-        compose.onNodeWithText("Camera mode is not built yet. Recording arrives in step 3.").assertIsDisplayed()
+        compose.waitFor("Pair this phone")
+        compose.onNodeWithText("Pair this phone").assertIsDisplayed()
         compose.onNodeWithText("Back").performClick()
         compose.onNodeWithText("Use as viewer").assertIsDisplayed()
     }

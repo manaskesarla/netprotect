@@ -4,6 +4,7 @@ import { getStorage } from 'firebase-admin/storage';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { requireRecentSignIn, requireVerifiedUser } from './auth.js';
 import { householdName } from './names.js';
+import { endSignIn } from './pairing.js';
 import { withRetry } from './retry.js';
 
 /**
@@ -57,6 +58,8 @@ export const deleteHousehold = onCall({ timeoutSeconds: 540 }, async (request) =
       await household.update({ deleting: true });
 
       await getStorage().bucket().deleteFiles({ prefix: `households/${householdId}/` });
+      await db.doc(`pairingCodes/${householdId}`).delete();
+      for (const device of (await household.collection('devices').get()).docs) await endSignIn(device.id);
       for (const collection of await household.listCollections()) {
         if (collection.id !== 'members') await db.recursiveDelete(collection);
       }

@@ -22,6 +22,7 @@ Checked on 2026-12-22.
 | CameraX | 1.7.0 | Camera | Apache 2.0, with BSD 3-Clause parts |
 | Firebase Android SDK | BoM 35.3.0 | Accounts and database | Apache 2.0. It also pulls in Google Play services, under the Android SDK licence. |
 | AndroidX Lifecycle / Kotlin coroutines for Play services | 2.11.1 / 1.11.0 | App | Apache 2.0 |
+| ZXing core | 3.5.3 | QR codes | Apache 2.0 |
 | LiteRT | 2.5.0 | Running the model | Apache 2.0 |
 | `io.github.webrtc-sdk:android` | 150.7871.10 | Live video | BSD 3-Clause |
 | SSD MobileNet v1 (COCO, quantised, 2018_06_29) | - | Person detection | Apache 2.0 |
