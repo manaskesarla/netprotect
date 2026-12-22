@@ -1,0 +1,169 @@
+# Shared contracts
+
+Every step reads and writes these formats. Keeping them stable is what allows steps to be built separately. The examples are starting points, to be finalised in step 0.
+
+## Rules for all data
+
+- IDs are random and never contain names, emails or phone numbers.
+- Times are UTC in ISO 8601 format.
+- Distances are in metres, angles in degrees, and temperatures in Celsius.
+- Every record has a `version`, so formats can change safely.
+
+### House coordinates
+
+- `x` goes right and `y` goes down on the floor plan. Height is separate.
+- The origin is the top-left corner of the plan.
+- Yaw 0 points along `+x`, and yaw 90 points along `+y`.
+- Pitch 0 is level, and negative pitch looks down.
+- The first version supports one floor.
+
+## Device
+
+```json
+{
+  "version": 1,
+  "deviceId": "dev_a1",
+  "householdId": "home_01",
+  "name": "Hallway phone",
+  "role": "camera",
+  "status": "online",
+  "lastSeenAt": "2026-12-22T10:00:00Z"
+}
+```
+
+- `role`: `camera`, `vibration` or `viewer`
+- `status`: `online`, `offline` or `overheated`
+
+## Health report
+
+```json
+{
+  "version": 1,
+  "deviceId": "dev_a1",
+  "at": "2026-12-22T10:00:00Z",
+  "batteryPercent": 82,
+  "charging": true,
+  "batteryTemperature": 34.5,
+  "freeStorageGb": 11.2,
+  "recording": true
+}
+```
+
+## House plan
+
+```json
+{
+  "version": 1,
+  "householdId": "home_01",
+  "wallHeight": 2.5,
+  "rooms": [
+    { "id": "hall", "name": "Hall", "polygon": [[0, 0], [4, 0], [4, 3], [0, 3]] },
+    { "id": "bedroom", "name": "Bedroom", "polygon": [[4, 0], [8, 0], [8, 3], [4, 3]] }
+  ],
+  "openings": [
+    { "id": "front_door", "type": "door", "from": [0, 1], "to": [0, 2], "connects": ["outside", "hall"], "openSeconds": 10 },
+    { "id": "bedroom_door", "type": "door", "from": [4, 1], "to": [4, 2], "connects": ["hall", "bedroom"], "openSeconds": 2 }
+  ],
+  "obstacles": [
+    { "id": "wardrobe", "polygon": [[7, 0], [8, 0], [8, 1], [7, 1]], "height": 2.0 }
+  ]
+}
+```
+
+Walls are the edges of each room, except where there is an opening. `openSeconds` is an estimate the owner can change.
+
+## Device placement
+
+```json
+{
+  "version": 1,
+  "deviceId": "dev_a1",
+  "position": [0.2, 0.2],
+  "height": 2.0,
+  "yaw": 35,
+  "pitch": -20,
+  "horizontalFov": 65,
+  "verticalFov": 50,
+  "rangeMetres": 8,
+  "openingId": null
+}
+```
+
+A vibration phone sets `openingId` to the door or window it is attached to. Its camera fields are ignored.
+
+## Event
+
+```json
+{
+  "version": 1,
+  "eventId": "evt_001",
+  "householdId": "home_01",
+  "deviceId": "dev_a1",
+  "type": "person",
+  "startedAt": "2026-12-22T10:00:00Z",
+  "endedAt": "2026-12-22T10:00:12Z",
+  "confidence": 0.87,
+  "clipId": "clip_001"
+}
+```
+
+- `type`: `person`, `knock`, `opened`, `forced_entry`, `tamper`, `overheat` or `offline`
+- `clipId` is `null` when there is no video.
+
+## Clip
+
+```json
+{
+  "version": 1,
+  "clipId": "clip_001",
+  "deviceId": "dev_a1",
+  "startedAt": "2026-12-22T09:59:55Z",
+  "durationSeconds": 22,
+  "source": "person",
+  "uploadStatus": "uploaded",
+  "expiresAt": "2026-12-29T10:00:17Z"
+}
+```
+
+- `source`: `person` or `black_box`
+- `uploadStatus`: `waiting`, `uploading`, `uploaded` or `failed`
+
+## Person position
+
+```json
+{
+  "version": 1,
+  "trackId": "track_17",
+  "deviceId": "dev_a1",
+  "at": "2026-12-22T10:00:03Z",
+  "position": [2.4, 1.6],
+  "roomId": "hall",
+  "confidence": 0.74
+}
+```
+
+`trackId` is temporary and does not identify who the person is. `position` is `null` when only the room is known.
+
+## Sample data
+
+Step 0 creates a `sample-data` folder containing:
+
+| Sample | Used by steps |
+|---|---|
+| A two-room house and a five-room house | 8, 9, 10, 11, 12, 15 |
+| Placements for good and poor camera coverage | 9, 10, 11, 12, 15 |
+| Health reports, including overheating and offline phones | 4, 10 |
+| A short staged video with a person, and one without | 6, 7 |
+| Person positions moving between rooms | 15 |
+| Recorded vibrations: still, knock, door opening, hard impact | 13 |
+
+Use staged footage of people who agreed to it. Never commit real home layouts, real security footage or secret keys to the repo.
+
+## Security and privacy rules
+
+- Only household members can read household data. The server enforces this, not just the app.
+- The house plan, placements and weakest path results are **owner-only**, because they would help a burglar.
+- Traffic is encrypted in transit, and cloud clips are encrypted at rest.
+- Pairing codes work once and expire quickly.
+- The owner can remove a phone and immediately end its access.
+- Camera phones always show that they are recording.
