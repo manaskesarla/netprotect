@@ -9,8 +9,7 @@ This is a sustainability portfolio project. It is not a public product yet.
 | Document | What it covers |
 |---|---|
 | [Shared contracts](shared-contracts.md) | The data formats every step uses, and the sample data that lets steps be built separately |
-| [Core steps](core-steps.md) | Steps 0-7: the working camera system |
-| [Standout steps](standout-steps.md) | Steps 8-16: the features that make NetProtect different |
+| [Step files](#step-map) | A separate, detailed file for each step |
 
 ## How it works
 
@@ -58,23 +57,23 @@ Many old phones can't hold 7 days either. Each phone therefore keeps as much as 
 
 | Step | Name | Needs | Can be built alone with sample data |
 |---|---|---|---|
-| 0 | Foundations | - | Yes |
-| 1 | Household account | 0 | Yes |
-| 2 | QR pairing | 1 | Yes, with a test household |
-| 3 | Continuous recording | 0 | Yes, on one phone |
-| 4 | Phone health | 2, 3 | Yes, on one phone |
-| 5 | Live view | 2, 3 | Yes, with two test phones |
-| 6 | Person detection and alerts | 2, 3 | Yes, with a test video |
-| 7 | Cloud clips and playback | 2, 3, 6 | Yes, with a test clip |
-| 8 | 3D house builder | 0 | Yes, no phones needed |
-| 9 | Coverage map | 8 | Yes, no phones needed |
-| 10 | Fog of war | 9, 4 | Yes, no phones needed |
-| 11 | Weakest path score | 9 | Yes, no phones needed |
-| 12 | Burglar simulation | 11 | Yes, no phones needed |
-| 13 | Vibration sensor | 2, 6, 8 | Yes, on one phone |
-| 14 | Black box | 2, 3, 6, 7 | Yes, with two test phones |
-| 15 | Living 3D house | 6, 9 | Yes, with recorded positions |
-| 16 | Complete demo | All | No |
+| 0 | [Foundations](steps/00-foundations.md) | - | Yes |
+| 1 | [Household account](steps/01-household-account.md) | 0 | Yes |
+| 2 | [QR pairing](steps/02-qr-pairing.md) | 1 | Yes, with a test household |
+| 3 | [Continuous recording](steps/03-continuous-recording.md) | 0 | Yes, on one phone |
+| 4 | [Phone health](steps/04-phone-health.md) | 2, 3 | Yes, on one phone |
+| 5 | [Live view](steps/05-live-view.md) | 2, 3 | Yes, with two test phones |
+| 6 | [Person detection and alerts](steps/06-person-detection.md) | 2, 3 | Yes, with a test video |
+| 7 | [Cloud clips and playback](steps/07-cloud-clips.md) | 2, 3, 5, 6 | Yes, with a test clip |
+| 8 | [3D house builder](steps/08-house-builder.md) | 0 | Yes, no phones needed |
+| 9 | [Coverage map](steps/09-coverage-map.md) | 8 | Yes, no phones needed |
+| 10 | [Fog of war](steps/10-fog-of-war.md) | 9, 4 | Yes, no phones needed |
+| 11 | [Weakest path score](steps/11-weakest-path.md) | 9 | Yes, no phones needed |
+| 12 | [Burglar simulation](steps/12-burglar-simulation.md) | 11 | Yes, no phones needed |
+| 13 | [Vibration sensor](steps/13-vibration-sensor.md) | 2, 6, 8 | Yes, on one phone |
+| 14 | [Black box](steps/14-black-box.md) | 2, 3, 6, 7 | Yes, with two test phones |
+| 15 | [Living 3D house](steps/15-living-3d-house.md) | 5, 6, 8, 9 | Yes, with recorded positions |
+| 16 | [Complete demo](steps/16-complete-demo.md) | All | No |
 
 ### Suggested order
 
@@ -88,9 +87,9 @@ For an early impressive demo, do steps 8-12 straight after step 0. They need no 
 
 ## Working on a step
 
-1. Read the step and the shared contracts it names.
+1. Read the step file and the shared contracts it names. Work through its small tasks in order.
 2. Build it on its own branch, using sample data for anything unfinished.
-3. Run the step's test and check every "Done when" item.
+3. Run each task's check, then complete every "Done when" item.
 4. If a shared format must change, update the contracts document in the same change.
 
 ## Later ideas
