@@ -108,8 +108,10 @@ Invited viewers, social sign-in and more than one household per person.
 
 ## Done when
 
-- [ ] The owner stays signed in after a restart.
-- [ ] One owner can't read or change another household.
-- [ ] Double-tapping doesn't create duplicates.
-- [ ] Password reset works.
-- [ ] Deletion removes all test data.
+- [x] The owner stays signed in after a restart.
+- [x] One owner can't read or change another household.
+- [x] Double-tapping doesn't create duplicates.
+- [x] Password reset works.
+- [x] Deletion removes all test data.
+
+Checked against the local Firebase emulators on Android 7.0 and 15 emulators. A real Firebase project, real emails and a real phone have not been tried.

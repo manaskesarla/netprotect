@@ -1,0 +1,190 @@
+package com.netprotect.app.account
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+
+/** Everything a viewer sees: sign-in, verification, household setup and the home screen. */
+@Composable
+fun AccountScreens(onLeave: () -> Unit, onShowHouse: () -> Unit, account: AccountViewModel = viewModel()) {
+    val scroll = rememberScrollState()
+    val focus = LocalFocusManager.current
+    // Messages sit at the top with the keyboard closed, so they can't be hidden behind it.
+    LaunchedEffect(account.error, account.notice) {
+        if (account.error != null || account.notice != null) {
+            focus.clearFocus()
+            scroll.animateScrollTo(0)
+        }
+    }
+
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(scroll),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        account.error?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
+        account.notice?.let { Text(it, textAlign = TextAlign.Center) }
+        when (val state = account.state) {
+            AccountState.Loading -> CircularProgressIndicator()
+            AccountState.SignedOut -> SignIn(account, onLeave)
+            is AccountState.Unverified -> Verify(account, state.email)
+            AccountState.NeedsHousehold -> CreateHousehold(account)
+            is AccountState.Home -> Home(account, state, onShowHouse)
+        }
+    }
+}
+
+@Composable
+private fun Title(text: String) = Text(text, style = MaterialTheme.typography.headlineMedium)
+
+@Composable
+private fun Field(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    type: KeyboardType = KeyboardType.Text,
+    hidden: Boolean = false,
+) = OutlinedTextField(
+    value = value,
+    onValueChange = onChange,
+    label = { Text(label) },
+    singleLine = true,
+    keyboardOptions = KeyboardOptions(keyboardType = type),
+    visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
+    modifier = Modifier.fillMaxWidth(),
+)
+
+@Composable
+private fun PasswordField(label: String, value: String, onChange: (String) -> Unit) {
+    var shown by remember { mutableStateOf(false) }
+    Field(label, value, onChange, KeyboardType.Password, hidden = !shown)
+    TextButton({ shown = !shown }) { Text(if (shown) "Hide password" else "Show password") }
+}
+
+@Composable
+private fun SignIn(account: AccountViewModel, onLeave: () -> Unit) {
+    var creating by rememberSaveable { mutableStateOf(false) }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") } // Never saved with the screen state.
+
+    Title(if (creating) "Create an account" else "Sign in")
+    Field("Email", email, { email = it }, KeyboardType.Email)
+    PasswordField("Password", password) { password = it }
+    Button(
+        { if (creating) account.signUp(email, password) else account.signIn(email, password) },
+        Modifier.fillMaxWidth(),
+        enabled = !account.busy,
+    ) { Text(if (creating) "Sign up" else "Sign in") }
+    OutlinedButton({ creating = !creating; account.clearMessages() }, Modifier.fillMaxWidth(), enabled = !account.busy) {
+        Text(if (creating) "I already have an account" else "Create an account")
+    }
+    if (!creating) {
+        TextButton({ account.resetPassword(email) }, enabled = !account.busy) { Text("Forgot password") }
+    }
+    TextButton(onLeave) { Text("Back") }
+}
+
+@Composable
+private fun Verify(account: AccountViewModel, email: String) {
+    Title("Check your email")
+    Text("Open the link we sent to $email, then come back.", textAlign = TextAlign.Center)
+    Button({ account.checkVerification() }, Modifier.fillMaxWidth(), enabled = !account.busy) { Text("I've verified") }
+    OutlinedButton({ account.resendVerification() }, Modifier.fillMaxWidth(), enabled = !account.busy) { Text("Resend") }
+    TextButton({ account.signOut() }, enabled = !account.busy) { Text("Sign out") }
+}
+
+@Composable
+private fun CreateHousehold(account: AccountViewModel) {
+    var name by rememberSaveable { mutableStateOf("") }
+    Title("Name your household")
+    Field("Name, such as Home", name, { name = it })
+    Button({ account.createHousehold(name) }, Modifier.fillMaxWidth(), enabled = !account.busy) { Text("Create") }
+    TextButton({ account.signOut() }, enabled = !account.busy) { Text("Sign out") }
+}
+
+private enum class HomePage { Cameras, Settings, Delete }
+
+@Composable
+private fun Home(account: AccountViewModel, state: AccountState.Home, onShowHouse: () -> Unit) {
+    var page by rememberSaveable { mutableStateOf(HomePage.Cameras) }
+    var confirmingSignOut by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = page != HomePage.Cameras) { page = HomePage.Cameras; account.clearMessages() }
+
+    Title(state.name)
+    if (state.offline) Text("Offline", color = MaterialTheme.colorScheme.error)
+
+    when (page) {
+        HomePage.Cameras -> {
+            Text("My cameras", style = MaterialTheme.typography.titleLarge)
+            Text("No phones added yet.")
+            var comingSoon by remember { mutableStateOf(false) }
+            Button({ comingSoon = true }, Modifier.fillMaxWidth()) { Text("Add phone") }
+            if (comingSoon) Text("Pairing arrives in step 2.")
+            OutlinedButton(onShowHouse, Modifier.fillMaxWidth()) { Text("3D house preview") }
+            TextButton({ page = HomePage.Settings }) { Text("Settings") }
+        }
+        HomePage.Settings -> {
+            Button({ confirmingSignOut = true }, Modifier.fillMaxWidth(), enabled = !account.busy) { Text("Sign out") }
+            OutlinedButton({ page = HomePage.Delete }, Modifier.fillMaxWidth()) { Text("Delete household") }
+            TextButton({ page = HomePage.Cameras }) { Text("Back") }
+        }
+        HomePage.Delete -> DeleteHousehold(account, state.name) { page = HomePage.Settings; account.clearMessages() }
+    }
+
+    if (confirmingSignOut) {
+        AlertDialog(
+            onDismissRequest = { confirmingSignOut = false },
+            title = { Text("Sign out?") },
+            text = { Text("Household information saved on this phone will be removed.") },
+            confirmButton = { TextButton({ confirmingSignOut = false; account.signOut() }) { Text("Yes, sign out") } },
+            dismissButton = { TextButton({ confirmingSignOut = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun DeleteHousehold(account: AccountViewModel, name: String, onCancel: () -> Unit) {
+    var typed by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+
+    Text(
+        "This permanently deletes \"$name\": its paired phones, events, clips, house plan and members. " +
+            "It can't be undone. Your sign-in account stays.",
+    )
+    PasswordField("Your password", password) { password = it }
+    Field("Type $name to confirm", typed, { typed = it })
+    Button(
+        { account.deleteHousehold(typed, password) },
+        Modifier.fillMaxWidth(),
+        enabled = !account.busy && typed == name && password.isNotEmpty(),
+    ) { Text("Delete forever") }
+    TextButton(onCancel, enabled = !account.busy) { Text("Cancel") }
+}

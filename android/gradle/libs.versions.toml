@@ -8,6 +8,8 @@ camerax = "1.7.0"
 webkit = "1.18.0"
 firebaseBom = "35.3.0"
 litert = "2.5.0"
+lifecycle = "2.11.1"
+coroutines = "1.11.0"
 webrtc = "150.7871.10"
 junit = "4.13.2"
 androidxTestRunner = "1.7.0"
@@ -28,6 +30,9 @@ camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = 
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebase-auth = { module = "com.google.firebase:firebase-auth" }
 firebase-firestore = { module = "com.google.firebase:firebase-firestore" }
+firebase-functions = { module = "com.google.firebase:firebase-functions" }
+lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutines" }
 litert = { module = "com.google.ai.edge.litert:litert", version.ref = "litert" }
 webrtc = { module = "io.github.webrtc-sdk:android", version.ref = "webrtc" }
 junit = { module = "junit:junit", version.ref = "junit" }

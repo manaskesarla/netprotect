@@ -27,6 +27,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
+      # The access rule tests also run the server functions.
+      - if: matrix.folder == 'firebase'
+        run: npm ci
+        working-directory: functions
       - run: npm ci
       - run: npm test
       - if: matrix.folder == 'house'

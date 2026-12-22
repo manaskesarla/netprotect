@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "emulators": "npm --prefix ../functions run build && firebase emulators:start --config ../firebase.json --project demo-netprotect",
-    "test": "firebase emulators:exec --config ../firebase.json --project demo-netprotect --only auth,firestore,storage \"vitest run\""
+    "test": "npm --prefix ../functions run build && firebase emulators:exec --config ../firebase.json --project demo-netprotect --only auth,firestore,storage,functions \"vitest run --no-file-parallelism --testTimeout=30000\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",

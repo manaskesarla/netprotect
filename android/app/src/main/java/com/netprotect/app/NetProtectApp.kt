@@ -22,13 +22,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.netprotect.app.account.AccountScreens
 
-enum class Screen { Start, Camera, Viewer }
+enum class Screen { Start, Camera, Viewer, House }
 
 @Composable
-fun NetProtectApp() {
-    var screen by rememberSaveable { mutableStateOf(Screen.Start) }
-    BackHandler(enabled = screen != Screen.Start) { screen = Screen.Start }
+fun NetProtectApp(startAt: Screen = Screen.Start) {
+    var screen by rememberSaveable { mutableStateOf(startAt) }
+    BackHandler(enabled = screen != Screen.Start) {
+        screen = if (screen == Screen.House) Screen.Viewer else Screen.Start
+    }
 
     MaterialTheme {
         Surface(Modifier.fillMaxSize()) {
@@ -51,9 +54,13 @@ fun NetProtectApp() {
                         Text(stringResource(R.string.camera_placeholder), textAlign = TextAlign.Center)
                         Button({ screen = Screen.Start }) { Text(stringResource(R.string.back)) }
                     }
-                    Screen.Viewer -> {
+                    Screen.Viewer -> AccountScreens(
+                        onLeave = { screen = Screen.Start },
+                        onShowHouse = { screen = Screen.House },
+                    )
+                    Screen.House -> {
                         HouseView(Modifier.weight(1f).fillMaxWidth())
-                        Button({ screen = Screen.Start }) { Text(stringResource(R.string.back)) }
+                        Button({ screen = Screen.Viewer }) { Text(stringResource(R.string.back)) }
                     }
                 }
             }

@@ -1,8 +1,5 @@
-import { onCall } from 'firebase-functions/v2/https';
-import { requireUser } from './auth.js';
+import { initializeApp } from 'firebase-admin/app';
 
-/** Proves that the app can reach the server. Returns nothing about any household. */
-export const ping = onCall((request) => {
-  requireUser(request.auth);
-  return { ok: true };
-});
+initializeApp();
+
+export { createHousehold, deleteHousehold } from './households.js';

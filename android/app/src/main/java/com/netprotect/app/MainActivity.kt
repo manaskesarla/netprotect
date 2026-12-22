@@ -9,6 +9,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { NetProtectApp() }
+        // A signed-in owner goes straight back to their home screen.
+        val start = if (createBackend(this).auth.currentUser != null) Screen.Viewer else Screen.Start
+        setContent { NetProtectApp(start) }
     }
 }

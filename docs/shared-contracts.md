@@ -17,6 +17,16 @@ Every step reads and writes these formats. Keeping them stable is what allows st
 - Pitch 0 is level, and negative pitch looks down.
 - The first version supports one floor.
 
+## Where shared data lives
+
+| Location | Contents |
+|---|---|
+| `households/{householdId}` | `version`, `name`, `ownerId`, `createdAt`, `deleting` |
+| `households/{householdId}/members/{userId}` | `version`, `role`, `joinedAt` |
+| `users/{userId}` | `version`, `householdId` |
+
+**All other household data goes under `households/{householdId}/`**, in the database and in storage. Deleting a household removes what is under that path, so data kept anywhere else would be left behind.
+
 ## Device
 
 ```json

@@ -17,9 +17,10 @@ import java.util.concurrent.TimeUnit
 class EmulatorAccessTest {
     @Test
     fun unauthorisedReadIsRefused() {
-        val (_, db) = FirebaseEmulators.connect(InstrumentationRegistry.getInstrumentation().targetContext)
+        val backend = createBackend(InstrumentationRegistry.getInstrumentation().targetContext)
+        backend.auth.signOut()
         try {
-            Tasks.await(db.document("households/home_01").get(Source.SERVER), 30, TimeUnit.SECONDS)
+            Tasks.await(backend.db.document("households/home_01").get(Source.SERVER), 30, TimeUnit.SECONDS)
             fail("The read was allowed")
         } catch (e: ExecutionException) {
             val cause = e.cause as FirebaseFirestoreException
