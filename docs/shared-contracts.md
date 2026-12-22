@@ -144,9 +144,27 @@ A vibration phone sets `openingId` to the door or window it is attached to. Its 
 
 `trackId` is temporary and does not identify who the person is. `position` is `null` when only the room is known.
 
+## Vibration recording
+
+```json
+{
+  "version": 1,
+  "recordingId": "vib_knock",
+  "deviceId": "dev_a3",
+  "label": "knock",
+  "synthetic": true,
+  "sampleRateHz": 100,
+  "samples": [[0.01, -0.02, 2.98]]
+}
+```
+
+- `label`: `still`, `knock`, `door_opening` or `hard_impact`
+- `samples`: `[x, y, z]` acceleration in m/s², with gravity removed
+- `synthetic`: `true` when the values were calculated and not recorded on a phone
+
 ## Sample data
 
-Step 0 creates a `sample-data` folder containing:
+The [`sample-data`](../sample-data) folder holds these, with a JSON schema for each format in `sample-data/schemas`:
 
 | Sample | Used by steps |
 |---|---|

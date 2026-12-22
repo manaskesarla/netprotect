@@ -1,0 +1,62 @@
+[
+  {
+    "version": 1,
+    "deviceId": "dev_b1",
+    "position": [
+      9.8,
+      4.2
+    ],
+    "height": 2.0,
+    "yaw": 172,
+    "pitch": -20,
+    "horizontalFov": 65,
+    "verticalFov": 50,
+    "rangeMetres": 8,
+    "openingId": null
+  },
+  {
+    "version": 1,
+    "deviceId": "dev_b2",
+    "position": [
+      5.2,
+      0.2
+    ],
+    "height": 2.0,
+    "yaw": 40,
+    "pitch": -20,
+    "horizontalFov": 65,
+    "verticalFov": 50,
+    "rangeMetres": 8,
+    "openingId": null
+  },
+  {
+    "version": 1,
+    "deviceId": "dev_b3",
+    "position": [
+      4.8,
+      0.2
+    ],
+    "height": 2.0,
+    "yaw": 140,
+    "pitch": -20,
+    "horizontalFov": 65,
+    "verticalFov": 50,
+    "rangeMetres": 8,
+    "openingId": null
+  },
+  {
+    "version": 1,
+    "deviceId": "dev_b4",
+    "position": [
+      9.95,
+      1.5
+    ],
+    "height": 1.2,
+    "yaw": 180,
+    "pitch": 0,
+    "horizontalFov": 65,
+    "verticalFov": 50,
+    "rangeMetres": 8,
+    "openingId": "back_door"
+  }
+]

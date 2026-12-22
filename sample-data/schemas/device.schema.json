@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "device",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "deviceId",
+    "householdId",
+    "name",
+    "role",
+    "status",
+    "lastSeenAt"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "deviceId": {
+      "type": "string",
+      "pattern": "^dev_[a-z0-9_]+$"
+    },
+    "householdId": {
+      "type": "string",
+      "pattern": "^home_[a-z0-9_]+$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "role": {
+      "enum": [
+        "camera",
+        "vibration",
+        "viewer"
+      ]
+    },
+    "status": {
+      "enum": [
+        "online",
+        "offline",
+        "overheated"
+      ]
+    },
+    "lastSeenAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    }
+  }
+}

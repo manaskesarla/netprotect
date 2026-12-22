@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "health-report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "deviceId",
+    "at",
+    "batteryPercent",
+    "charging",
+    "batteryTemperature",
+    "freeStorageGb",
+    "recording"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "deviceId": {
+      "type": "string",
+      "pattern": "^dev_[a-z0-9_]+$"
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "batteryPercent": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "charging": {
+      "type": "boolean"
+    },
+    "batteryTemperature": {
+      "type": "number"
+    },
+    "freeStorageGb": {
+      "type": "number",
+      "minimum": 0
+    },
+    "recording": {
+      "type": "boolean"
+    }
+  }
+}

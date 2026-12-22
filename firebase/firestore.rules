@@ -1,0 +1,10 @@
+rules_version = '2';
+
+// Everything is denied until a step adds a narrow rule with tests.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

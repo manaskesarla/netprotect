@@ -1,0 +1,323 @@
+{
+  "version": 1,
+  "householdId": "home_02",
+  "wallHeight": 2.5,
+  "rooms": [
+    {
+      "id": "living",
+      "name": "Living room",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          5,
+          0
+        ],
+        [
+          5,
+          4
+        ],
+        [
+          0,
+          4
+        ]
+      ]
+    },
+    {
+      "id": "kitchen",
+      "name": "Kitchen",
+      "polygon": [
+        [
+          5,
+          0
+        ],
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          4
+        ],
+        [
+          5,
+          4
+        ]
+      ]
+    },
+    {
+      "id": "hall",
+      "name": "Hall",
+      "polygon": [
+        [
+          0,
+          4
+        ],
+        [
+          10,
+          4
+        ],
+        [
+          10,
+          5.5
+        ],
+        [
+          0,
+          5.5
+        ]
+      ]
+    },
+    {
+      "id": "bedroom",
+      "name": "Bedroom",
+      "polygon": [
+        [
+          0,
+          5.5
+        ],
+        [
+          6,
+          5.5
+        ],
+        [
+          6,
+          9
+        ],
+        [
+          0,
+          9
+        ]
+      ]
+    },
+    {
+      "id": "bathroom",
+      "name": "Bathroom",
+      "polygon": [
+        [
+          6,
+          5.5
+        ],
+        [
+          10,
+          5.5
+        ],
+        [
+          10,
+          9
+        ],
+        [
+          6,
+          9
+        ]
+      ]
+    }
+  ],
+  "openings": [
+    {
+      "id": "front_door",
+      "type": "door",
+      "from": [
+        0,
+        4.25
+      ],
+      "to": [
+        0,
+        5.25
+      ],
+      "connects": [
+        "outside",
+        "hall"
+      ],
+      "openSeconds": 10
+    },
+    {
+      "id": "back_door",
+      "type": "door",
+      "from": [
+        10,
+        1
+      ],
+      "to": [
+        10,
+        2
+      ],
+      "connects": [
+        "outside",
+        "kitchen"
+      ],
+      "openSeconds": 10
+    },
+    {
+      "id": "living_door",
+      "type": "door",
+      "from": [
+        2,
+        4
+      ],
+      "to": [
+        3,
+        4
+      ],
+      "connects": [
+        "hall",
+        "living"
+      ],
+      "openSeconds": 2
+    },
+    {
+      "id": "kitchen_door",
+      "type": "door",
+      "from": [
+        7,
+        4
+      ],
+      "to": [
+        8,
+        4
+      ],
+      "connects": [
+        "hall",
+        "kitchen"
+      ],
+      "openSeconds": 2
+    },
+    {
+      "id": "bedroom_door",
+      "type": "door",
+      "from": [
+        2,
+        5.5
+      ],
+      "to": [
+        3,
+        5.5
+      ],
+      "connects": [
+        "hall",
+        "bedroom"
+      ],
+      "openSeconds": 2
+    },
+    {
+      "id": "bathroom_door",
+      "type": "door",
+      "from": [
+        7,
+        5.5
+      ],
+      "to": [
+        8,
+        5.5
+      ],
+      "connects": [
+        "hall",
+        "bathroom"
+      ],
+      "openSeconds": 2
+    },
+    {
+      "id": "living_window",
+      "type": "window",
+      "from": [
+        1,
+        0
+      ],
+      "to": [
+        2.5,
+        0
+      ],
+      "connects": [
+        "outside",
+        "living"
+      ],
+      "openSeconds": 30
+    },
+    {
+      "id": "bedroom_window",
+      "type": "window",
+      "from": [
+        2,
+        9
+      ],
+      "to": [
+        3.5,
+        9
+      ],
+      "connects": [
+        "outside",
+        "bedroom"
+      ],
+      "openSeconds": 30
+    }
+  ],
+  "obstacles": [
+    {
+      "id": "sofa",
+      "polygon": [
+        [
+          0.2,
+          1
+        ],
+        [
+          1.2,
+          1
+        ],
+        [
+          1.2,
+          3
+        ],
+        [
+          0.2,
+          3
+        ]
+      ],
+      "height": 0.9
+    },
+    {
+      "id": "fridge",
+      "polygon": [
+        [
+          9.2,
+          3
+        ],
+        [
+          10,
+          3
+        ],
+        [
+          10,
+          4
+        ],
+        [
+          9.2,
+          4
+        ]
+      ],
+      "height": 1.8
+    },
+    {
+      "id": "wardrobe",
+      "polygon": [
+        [
+          0,
+          7.5
+        ],
+        [
+          0.6,
+          7.5
+        ],
+        [
+          0.6,
+          9
+        ],
+        [
+          0,
+          9
+        ]
+      ],
+      "height": 2.0
+    }
+  ]
+}

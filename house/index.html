@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NetProtect house</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #10151c; }
+      canvas { display: block; touch-action: none; }
+      #error { color: #fff; font-family: sans-serif; padding: 16px; }
+    </style>
+  </head>
+  <body>
+    <!-- Only browsers too old to run the module below run this script. -->
+    <script nomodule>
+      document.body.innerHTML = '<p id="error">Update Android System WebView to see the 3D house.</p>';
+    </script>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

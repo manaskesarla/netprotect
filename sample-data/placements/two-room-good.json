@@ -1,0 +1,47 @@
+[
+  {
+    "version": 1,
+    "deviceId": "dev_a1",
+    "position": [
+      3.8,
+      0.2
+    ],
+    "height": 2.0,
+    "yaw": 140,
+    "pitch": -20,
+    "horizontalFov": 65,
+    "verticalFov": 50,
+    "rangeMetres": 8,
+    "openingId": null
+  },
+  {
+    "version": 1,
+    "deviceId": "dev_a2",
+    "position": [
+      4.2,
+      2.8
+    ],
+    "height": 2.0,
+    "yaw": 325,
+    "pitch": -20,
+    "horizontalFov": 65,
+    "verticalFov": 50,
+    "rangeMetres": 8,
+    "openingId": null
+  },
+  {
+    "version": 1,
+    "deviceId": "dev_a3",
+    "position": [
+      0.05,
+      1.5
+    ],
+    "height": 1.2,
+    "yaw": 0,
+    "pitch": 0,
+    "horizontalFov": 65,
+    "verticalFov": 50,
+    "rangeMetres": 8,
+    "openingId": "front_door"
+  }
+]

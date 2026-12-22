@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "householdId": "home_01",
+  "wallHeight": 2.5,
+  "rooms": [
+    {
+      "id": "hall",
+      "name": "Hall",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          3
+        ],
+        [
+          0,
+          3
+        ]
+      ]
+    },
+    {
+      "id": "bedroom",
+      "name": "Bedroom",
+      "polygon": [
+        [
+          4,
+          0
+        ],
+        [
+          8,
+          0
+        ],
+        [
+          8,
+          3
+        ],
+        [
+          4,
+          3
+        ]
+      ]
+    }
+  ],
+  "openings": [
+    {
+      "id": "front_door",
+      "type": "door",
+      "from": [
+        0,
+        1
+      ],
+      "to": [
+        0,
+        2
+      ],
+      "connects": [
+        "outside",
+        "hall"
+      ],
+      "openSeconds": 10
+    },
+    {
+      "id": "bedroom_door",
+      "type": "door",
+      "from": [
+        4,
+        1
+      ],
+      "to": [
+        4,
+        2
+      ],
+      "connects": [
+        "hall",
+        "bedroom"
+      ],
+      "openSeconds": 2
+    },
+    {
+      "id": "bedroom_window",
+      "type": "window",
+      "from": [
+        8,
+        1
+      ],
+      "to": [
+        8,
+        2
+      ],
+      "connects": [
+        "outside",
+        "bedroom"
+      ],
+      "openSeconds": 30
+    }
+  ],
+  "obstacles": [
+    {
+      "id": "wardrobe",
+      "polygon": [
+        [
+          7,
+          0
+        ],
+        [
+          8,
+          0
+        ],
+        [
+          8,
+          1
+        ],
+        [
+          7,
+          1
+        ]
+      ],
+      "height": 2.0
+    }
+  ]
+}

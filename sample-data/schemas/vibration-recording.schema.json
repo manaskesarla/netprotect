@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "vibration-recording",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "recordingId",
+    "deviceId",
+    "label",
+    "synthetic",
+    "sampleRateHz",
+    "samples"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "recordingId": {
+      "type": "string",
+      "pattern": "^vib_[a-z0-9_]+$"
+    },
+    "deviceId": {
+      "type": "string",
+      "pattern": "^dev_[a-z0-9_]+$"
+    },
+    "label": {
+      "enum": [
+        "still",
+        "knock",
+        "door_opening",
+        "hard_impact"
+      ]
+    },
+    "synthetic": {
+      "type": "boolean"
+    },
+    "sampleRateHz": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "samples": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "items": false,
+        "minItems": 3
+      }
+    }
+  }
+}

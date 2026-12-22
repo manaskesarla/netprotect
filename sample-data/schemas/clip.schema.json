@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "clip",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "clipId",
+    "deviceId",
+    "startedAt",
+    "durationSeconds",
+    "source",
+    "uploadStatus",
+    "expiresAt"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "clipId": {
+      "type": "string",
+      "pattern": "^clip_[a-z0-9_]+$"
+    },
+    "deviceId": {
+      "type": "string",
+      "pattern": "^dev_[a-z0-9_]+$"
+    },
+    "startedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "durationSeconds": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "source": {
+      "enum": [
+        "person",
+        "black_box"
+      ]
+    },
+    "uploadStatus": {
+      "enum": [
+        "waiting",
+        "uploading",
+        "uploaded",
+        "failed"
+      ]
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    }
+  }
+}

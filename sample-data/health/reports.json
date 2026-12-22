@@ -1,0 +1,52 @@
+[
+  {
+    "version": 1,
+    "deviceId": "dev_a1",
+    "at": "2026-12-22T10:00:00Z",
+    "batteryPercent": 82,
+    "charging": true,
+    "batteryTemperature": 34.5,
+    "freeStorageGb": 11.2,
+    "recording": true
+  },
+  {
+    "version": 1,
+    "deviceId": "dev_a2",
+    "at": "2026-12-22T10:00:00Z",
+    "batteryPercent": 100,
+    "charging": true,
+    "batteryTemperature": 47.8,
+    "freeStorageGb": 6.4,
+    "recording": false
+  },
+  {
+    "version": 1,
+    "deviceId": "dev_b1",
+    "at": "2026-12-22T10:00:00Z",
+    "batteryPercent": 64,
+    "charging": true,
+    "batteryTemperature": 33.0,
+    "freeStorageGb": 0.4,
+    "recording": true
+  },
+  {
+    "version": 1,
+    "deviceId": "dev_b2",
+    "at": "2026-12-22T10:00:00Z",
+    "batteryPercent": 11,
+    "charging": false,
+    "batteryTemperature": 29.5,
+    "freeStorageGb": 20.1,
+    "recording": true
+  },
+  {
+    "version": 1,
+    "deviceId": "dev_b3",
+    "at": "2026-12-22T07:12:00Z",
+    "batteryPercent": 3,
+    "charging": false,
+    "batteryTemperature": 31.0,
+    "freeStorageGb": 8.0,
+    "recording": true
+  }
+]

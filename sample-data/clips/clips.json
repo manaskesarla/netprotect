@@ -1,0 +1,12 @@
+[
+  {
+    "version": 1,
+    "clipId": "clip_001",
+    "deviceId": "dev_a1",
+    "startedAt": "2026-12-22T09:59:55Z",
+    "durationSeconds": 22,
+    "source": "person",
+    "uploadStatus": "uploaded",
+    "expiresAt": "2026-12-29T10:00:17Z"
+  }
+]

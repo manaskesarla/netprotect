@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "eventId",
+    "householdId",
+    "deviceId",
+    "type",
+    "startedAt",
+    "endedAt",
+    "confidence",
+    "clipId"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "eventId": {
+      "type": "string",
+      "pattern": "^evt_[a-z0-9_]+$"
+    },
+    "householdId": {
+      "type": "string",
+      "pattern": "^home_[a-z0-9_]+$"
+    },
+    "deviceId": {
+      "type": "string",
+      "pattern": "^dev_[a-z0-9_]+$"
+    },
+    "type": {
+      "enum": [
+        "person",
+        "knock",
+        "opened",
+        "forced_entry",
+        "tamper",
+        "overheat",
+        "offline"
+      ]
+    },
+    "startedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "endedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "clipId": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^clip_[a-z0-9_]+$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

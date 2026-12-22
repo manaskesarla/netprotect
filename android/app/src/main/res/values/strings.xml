@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NetProtect</string>
+    <string name="use_as_camera">Use as camera</string>
+    <string name="use_as_viewer">Use as viewer</string>
+    <string name="camera_placeholder">Camera mode is not built yet. Recording arrives in step 3.</string>
+    <string name="back">Back</string>
+</resources>

@@ -1,0 +1,35 @@
+# Secrets and keys
+*.jks
+*.keystore
+*.pem
+*.p12
+*.key
+.env
+.env.*
+google-services.json
+GoogleService-Info.plist
+*serviceAccount*.json
+*-firebase-adminsdk-*.json
+.runtimeconfig.json
+.secret.local
+
+# Build output and dependencies
+node_modules/
+dist/
+build/
+functions/lib/
+android/.gradle/
+android/.kotlin/
+android/local.properties
+.idea/
+*.iml
+*.apk
+.DS_Store
+
+# Emulator state and logs
+.firebase/
+*-debug.log
+
+# Footage: only the staged sample videos are allowed
+*.mp4
+!sample-data/videos/*.mp4

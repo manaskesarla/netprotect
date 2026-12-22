@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "deviceId": "Alice's phone",
+  "householdId": "home_01",
+  "name": "Broken",
+  "role": "toaster",
+  "status": "online",
+  "lastSeenAt": "yesterday"
+}
