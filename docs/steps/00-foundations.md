@@ -132,9 +132,11 @@ Real accounts, finished screens or polished recording.
 
 ## Done when
 
-- [ ] The app opens on the oldest supported phone.
-- [ ] Camera test results exist for the weakest phone.
-- [ ] Tool versions and licences are recorded.
-- [ ] Sample data passes validation.
-- [ ] Automatic checks pass.
-- [ ] The repo contains no secrets or real footage.
+- [ ] The app opens on the oldest supported phone. (Checked on an Android 7.0 emulator only.)
+- [ ] Camera test results exist for the weakest phone. (See [camera-test.md](../results/camera-test.md).)
+- [x] Tool versions and licences are recorded.
+- [x] Sample data passes validation.
+- [x] Automatic checks pass.
+- [x] The repo contains no secrets or real footage.
+
+Still open elsewhere in this step: the [device list](../results/devices.md), the staged [video with a person](../../sample-data/videos/README.md), a video reaching a viewer, and a real Firebase project with a budget alert.
