@@ -38,6 +38,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.awaitCancellation
+import com.netprotect.app.health.PhoneCondition
+import com.netprotect.app.health.PhoneHealth
+import com.netprotect.app.health.SafetyCheck
+import com.netprotect.app.health.SafetyCheckScreen
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +58,25 @@ import androidx.compose.runtime.rememberCoroutineScope
 @Composable
 fun CameraScreens(onLeave: () -> Unit, camera: CameraViewModel = viewModel()) {
     val context = LocalContext.current
+    val safety = remember { SafetyCheck(context) }
+    var checked by remember { mutableStateOf(safety.done || RecordingStatus.current.value.state != RecordingState.Idle) }
+    if (!checked) {
+        SafetyCheckScreen(onChecked = { safety.done = true; checked = true }, onLeave)
+        return
+    }
     LaunchedEffect(Unit) { camera.refresh() }
+    // Watches the temperature, and reports to the owner, while this screen is visible.
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            PhoneHealth.hold(context)
+            try {
+                awaitCancellation()
+            } finally {
+                PhoneHealth.release()
+            }
+        }
+    }
     // Recording works without pairing, for a phone on its own.
     var alone by rememberSaveable {
         mutableStateOf(RecordingStatus.current.value.state != RecordingState.Idle || RecordingWish(context).wanted)
@@ -83,7 +106,7 @@ fun CameraScreens(onLeave: () -> Unit, camera: CameraViewModel = viewModel()) {
                 TextButton({ alone = true }) { Text("Record on this phone only") }
             }
             is CameraState.Naming -> NamePhone(camera)
-            is CameraState.Paired -> Paired(camera, state, onLeave)
+            is CameraState.Paired -> Paired(state, onLeave)
             CameraState.Removed -> Removed { camera.dismissRemoved(); onLeave() }
         }
     }
@@ -154,21 +177,13 @@ private fun NamePhone(camera: CameraViewModel) {
 }
 
 @Composable
-private fun Paired(camera: CameraViewModel, state: CameraState.Paired, onLeave: () -> Unit) {
-    val owner = LocalLifecycleOwner.current
-    LaunchedEffect(owner) {
-        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                camera.heartbeat()
-                delay(HEARTBEAT_MS)
-            }
-        }
-    }
+private fun Paired(state: CameraState.Paired, onLeave: () -> Unit) {
     Text(state.name, style = MaterialTheme.typography.headlineMedium)
     Text("Paired as ${Job.entries.firstOrNull { it.wireName == state.role }?.label?.lowercase() ?: state.role}")
     if (state.role == Job.Camera.wireName) {
         RecordingPanel(state.name)
     } else {
+        PhoneCondition()
         Text("Keep this screen open so the owner sees it as online.", textAlign = TextAlign.Center)
     }
     TextButton(onLeave) { Text("Back") }

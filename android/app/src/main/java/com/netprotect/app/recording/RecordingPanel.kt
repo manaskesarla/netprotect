@@ -39,6 +39,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.netprotect.app.health.HealthState
+import com.netprotect.app.health.PhoneCondition
+import com.netprotect.app.health.PhoneHealth
+import com.netprotect.app.health.RESTART_BELOW_C
+import com.netprotect.app.health.mayRestart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -77,7 +82,20 @@ fun RecordingPanel(phoneName: String) {
         refused = missing().isNotEmpty()
         if (!refused) startNow()
     }
-    fun start() = if (missing().isEmpty()) startNow() else ask.launch(neededPermissions)
+    fun permitThenStart() = if (missing().isEmpty()) startNow() else ask.launch(neededPermissions)
+    var tooHot by remember { mutableStateOf(false) }
+    var confirmHot by remember { mutableStateOf(false) }
+    fun start() {
+        val condition = PhoneHealth.current.value
+        val stoppedForHeat = RecordingWish(context).stoppedForHeat
+        tooHot = condition.state == HealthState.TooHot ||
+            (stoppedForHeat && !mayRestart(condition.state, condition.reading?.temperature))
+        when {
+            tooHot -> Unit
+            stoppedForHeat -> confirmHot = true
+            else -> permitThenStart()
+        }
+    }
 
     LaunchedEffect(RecordingRequests.resume) {
         if (RecordingRequests.resume) {
@@ -91,6 +109,14 @@ fun RecordingPanel(phoneName: String) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        PhoneCondition()
+        if (tooHot && !active) {
+            Text(
+                "Still too hot to record. Wait until it is below ${RESTART_BELOW_C.toInt()} °C.",
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+            )
+        }
         status.message?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
         if (active) {
             Recording(status)
@@ -119,6 +145,21 @@ fun RecordingPanel(phoneName: String) {
         }
         Storage(active)
         BatteryAdvice()
+    }
+
+    if (confirmHot) {
+        AlertDialog(
+            onDismissRequest = { confirmHot = false },
+            title = { Text("Start recording again?") },
+            text = {
+                Text(
+                    "This phone stopped because it was too hot. Check that it isn't swollen or damaged, " +
+                        "and that it has open air around it.",
+                )
+            },
+            confirmButton = { TextButton({ confirmHot = false; permitThenStart() }) { Text("Start again") } },
+            dismissButton = { TextButton({ confirmHot = false }) { Text("Not now") } },
+        )
     }
 
     if (RecordingRequests.confirmStop) {

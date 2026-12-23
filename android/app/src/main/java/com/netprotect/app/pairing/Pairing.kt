@@ -47,13 +47,3 @@ fun availableJobs(hasCamera: Boolean, hasMotionSensor: Boolean): List<Job> =
     listOfNotNull(Job.Camera.takeIf { hasCamera }, Job.Vibration.takeIf { hasMotionSensor })
 
 val SUGGESTED_NAMES = listOf("Hallway", "Kitchen", "Front door")
-
-/** A phone that hasn't reported for this long is shown as offline. */
-const val OFFLINE_AFTER_MS = 90_000L
-const val HEARTBEAT_MS = 30_000L
-
-/** What the owner sees. A phone that stops reporting is offline whatever it last said. */
-fun shownStatus(status: String?, lastSeenMs: Long?, nowMs: Long): String = when {
-    lastSeenMs == null || nowMs - lastSeenMs > OFFLINE_AFTER_MS -> "offline"
-    else -> status ?: "offline"
-}

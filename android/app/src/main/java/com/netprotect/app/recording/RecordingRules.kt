@@ -22,6 +22,12 @@ fun nextState(state: RecordingState, event: RecordingEvent): RecordingState? = w
 
 const val FRAME_RATE = 15
 const val BIT_RATE = 1_000_000
+
+data class VideoSettings(val frameRate: Int, val bitRate: Int)
+
+val NORMAL_VIDEO = VideoSettings(FRAME_RATE, BIT_RATE)
+/** Less work for a hot phone. */
+val COOL_VIDEO = VideoSettings(10, 600_000)
 const val KEYFRAME_SECONDS = 1
 const val SEGMENT_MS = 10_000L
 private const val GIGABYTE = 1_000_000_000L

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
+import com.netprotect.app.health.SafetyCheck
 import com.netprotect.app.recording.RecordingStore
 import org.junit.Before
 import org.junit.Rule
@@ -25,6 +26,7 @@ class PairingFlowTest {
     @Before
     fun startSignedOut() {
         createBackend(context).auth.signOut()
+        SafetyCheck(context).done = true
         RecordingStore.open(context).deleteAll() // A removed phone asks about any left over.
         compose.activityRule.scenario.recreate()
     }
@@ -94,7 +96,7 @@ class PairingFlowTest {
 
         compose.tap("Done")
         compose.waitFor("Attic")
-        compose.waitFor("Camera · online")
+        compose.waitFor("Camera · Connected")
 
         compose.tap("Rename")
         compose.onNode(hasText("Attic") and hasSetTextAction()).performTextClearance()

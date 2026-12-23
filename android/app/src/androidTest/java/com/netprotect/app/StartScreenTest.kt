@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
+import com.netprotect.app.health.SafetyCheck
 import org.junit.Rule
 import org.junit.Test
 
@@ -14,7 +15,9 @@ class StartScreenTest {
 
     @Test
     fun cameraButtonRespondsAndReturns() {
-        createBackend(InstrumentationRegistry.getInstrumentation().targetContext).auth.signOut()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        createBackend(context).auth.signOut()
+        SafetyCheck(context).done = true
         compose.setContent { NetProtectApp() }
         compose.onNodeWithText("Use as camera").performClick()
         compose.waitFor("Pair this phone")

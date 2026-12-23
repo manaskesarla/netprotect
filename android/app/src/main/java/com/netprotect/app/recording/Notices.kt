@@ -55,12 +55,12 @@ fun recordingNotice(context: Context, status: RecordingStatus): Notification {
 }
 
 /** Android may not let an app start the camera by itself, so ask the user to tap. */
-fun showResumeNotice(context: Context, why: String) {
+fun showResumeNotice(context: Context, why: String, title: String = "Recording stopped. Tap to resume") {
     manager(context).notify(
         RESUME_NOTICE,
         NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_record)
-            .setContentTitle("Recording stopped. Tap to resume")
+            .setContentTitle(title)
             .setContentText(why)
             .setAutoCancel(true)
             .setContentIntent(openApp(context, EXTRA_RESUME, 3))

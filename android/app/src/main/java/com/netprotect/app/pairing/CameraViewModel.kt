@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.functions.FirebaseFunctionsException
@@ -91,12 +90,6 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /** Tells the owner this phone is still there. Called while the camera screen is visible. */
-    fun heartbeat() {
-        val path = devicePath ?: return
-        backend.db.document(path).update(mapOf("status" to "online", "lastSeenAt" to FieldValue.serverTimestamp()))
-    }
-
     fun dismissRemoved() {
         state = CameraState.NotPaired
     }
@@ -111,9 +104,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 snapshot == null -> Unit
                 snapshot.getBoolean("active") == false -> leave()
                 snapshot.exists() -> {
-                    val first = state !is CameraState.Paired
                     state = CameraState.Paired(snapshot.getString("name").orEmpty(), snapshot.getString("role").orEmpty())
-                    if (first) heartbeat()
                 }
                 !snapshot.metadata.isFromCache -> leave()
             }

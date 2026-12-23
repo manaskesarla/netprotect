@@ -39,10 +39,14 @@ nullable = lambda s: {"anyOf": [s, {"type": "null"}]}
 schema("device", obj(None, version=version, deviceId=ident("dev"), householdId=ident("home"), name=text,
                      role={"enum": ["camera", "vibration", "viewer"]},
                      status={"enum": ["online", "offline", "overheated"]}, lastSeenAt=time))
-schema("health-report", obj(None, version=version, deviceId=ident("dev"), at=time,
-                            batteryPercent={"type": "integer", "minimum": 0, "maximum": 100},
-                            charging={"type": "boolean"}, batteryTemperature=number,
-                            freeStorageGb={"type": "number", "minimum": 0}, recording={"type": "boolean"}))
+# A phone that can't read a value sends null, which means unknown.
+schema("health-report", obj(
+    ["version", "deviceId", "at", "batteryPercent", "charging", "batteryTemperature", "freeStorageGb", "recording"],
+    version=version, deviceId=ident("dev"), at=time,
+    batteryPercent=nullable({"type": "integer", "minimum": 0, "maximum": 100}),
+    charging={"type": "boolean"}, batteryTemperature=nullable(number),
+    freeStorageGb={"type": "number", "minimum": 0}, recording={"type": "boolean"},
+    healthState={"enum": ["unknown", "normal", "warm", "hot", "too_hot"]}, stoppedForHeat={"type": "boolean"}))
 schema("house-plan", obj(
     None, version=version, householdId=ident("home"), wallHeight=positive,
     rooms={"type": "array", "minItems": 1, "items": obj(None, id=text, name=text, polygon=polygon)},
@@ -57,8 +61,8 @@ schema("device-placement", obj(
     horizontalFov={**positive, "maximum": 180}, verticalFov={**positive, "maximum": 180},
     rangeMetres=positive, openingId=nullable(text)))
 schema("event", obj(None, version=version, eventId=ident("evt"), householdId=ident("home"), deviceId=ident("dev"),
-                    type={"enum": ["person", "knock", "opened", "forced_entry", "tamper", "overheat", "offline"]},
-                    startedAt=time, endedAt=time, confidence=unit, clipId=nullable(ident("clip"))))
+                    type={"enum": ["person", "knock", "opened", "forced_entry", "tamper", "overheat", "offline", "low_battery"]},
+                    startedAt=time, endedAt=nullable(time), confidence=unit, clipId=nullable(ident("clip"))))
 schema("clip", obj(None, version=version, clipId=ident("clip"), deviceId=ident("dev"), startedAt=time,
                    durationSeconds=positive, source={"enum": ["person", "black_box"]},
                    uploadStatus={"enum": ["waiting", "uploading", "uploaded", "failed"]}, expiresAt=time))
@@ -161,6 +165,7 @@ save("health/reports.json", [
     health("dev_b1", "2026-12-22T10:00:00Z", 64, True, 33.0, 0.4, True),  # nearly full
     health("dev_b2", "2026-12-22T10:00:00Z", 11, False, 29.5, 20.1, True),  # low battery
     health("dev_b3", "2026-12-22T07:12:00Z", 3, False, 31.0, 8.0, True),  # last report before going offline
+    health("dev_b4", "2026-12-22T10:00:00Z", None, True, None, 9.0, False),  # values the phone couldn't read
 ])
 save("events/events.json", [
     {"version": 1, "eventId": "evt_001", "householdId": "home_01", "deviceId": "dev_a1", "type": "person",

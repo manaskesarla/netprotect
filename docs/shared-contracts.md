@@ -48,7 +48,7 @@ A paired phone signs in as `device_{deviceId}`, with `householdId` and `deviceId
 
 - `role`: `camera`, `vibration` or `viewer`
 - `status`: `online`, `offline` or `overheated`
-- In the database, `lastSeenAt` is a server timestamp. A paired phone updates it every 30 seconds, and a phone silent for 90 seconds is shown as offline.
+- In the database, `lastSeenAt` is a server timestamp. A paired phone updates it with each health report, and a phone silent for 3 minutes is offline.
 
 ## Health report
 
@@ -61,9 +61,15 @@ A paired phone signs in as `device_{deviceId}`, with `householdId` and `deviceId
   "charging": true,
   "batteryTemperature": 34.5,
   "freeStorageGb": 11.2,
-  "recording": true
+  "recording": true,
+  "healthState": "normal",
+  "stoppedForHeat": false
 }
 ```
+
+- A paired phone sends a report every minute, and at once (but at least 10 seconds apart) when charging, recording or the health state changes. Only the latest is kept, as `health` on the device record.
+- `batteryPercent` and `batteryTemperature` are `null` when the phone can't read them.
+- `healthState`: `unknown`, `normal`, `warm`, `hot` or `too_hot`
 
 ## House plan
 
@@ -123,7 +129,9 @@ A vibration phone sets `openingId` to the door or window it is attached to. Its 
 }
 ```
 
-- `type`: `person`, `knock`, `opened`, `forced_entry`, `tamper`, `overheat` or `offline`
+- `type`: `person`, `knock`, `opened`, `forced_entry`, `tamper`, `overheat`, `offline` or `low_battery`
+- `endedAt` is `null` while the event is still going on, such as a phone that is still offline.
+- A `low_battery` event may also carry `batteryPercent`.
 - `clipId` is `null` when there is no video.
 
 ## Clip

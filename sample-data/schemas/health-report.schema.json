@@ -27,21 +27,47 @@
       "pattern": "Z$"
     },
     "batteryPercent": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 100
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "charging": {
       "type": "boolean"
     },
     "batteryTemperature": {
-      "type": "number"
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "freeStorageGb": {
       "type": "number",
       "minimum": 0
     },
     "recording": {
+      "type": "boolean"
+    },
+    "healthState": {
+      "enum": [
+        "unknown",
+        "normal",
+        "warm",
+        "hot",
+        "too_hot"
+      ]
+    },
+    "stoppedForHeat": {
       "type": "boolean"
     }
   }

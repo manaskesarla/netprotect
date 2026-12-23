@@ -7,6 +7,8 @@ import android.view.Surface
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
+import com.google.firebase.firestore.Source
+import com.netprotect.app.health.SafetyCheck
 import com.netprotect.app.recording.RecordingService
 import com.netprotect.app.recording.RecordingState
 import com.netprotect.app.recording.RecordingStatus
@@ -40,6 +42,8 @@ class RecordingFlowTest {
     val clean = object : ExternalResource() {
         override fun before() {
             createBackend(context).auth.signOut()
+            SafetyCheck(context).done = true
+            RecordingWish(context).stoppedForHeat = false
             RecordingStore.open(context).deleteAll()
             RecordingWish(context).wanted = false
         }
@@ -112,9 +116,17 @@ class RecordingFlowTest {
         compose.tap("Join")
         compose.tap("Start recording")
         compose.waitFor("● Recording")
-        Thread.sleep(3_000)
 
-        val deviceId = createBackend(context).auth.currentUser!!.uid.removePrefix("device_")
+        // The app's health report must get past the server's rules.
+        val backend = createBackend(context)
+        val deviceId = backend.auth.currentUser!!.uid.removePrefix("device_")
+        val household = await(backend.auth.currentUser!!.getIdToken(false)).claims["householdId"]
+        val record = backend.db.document("households/$household/devices/$deviceId")
+        compose.waitUntil(30_000) {
+            val health = await(record.get(Source.SERVER)).get("health") as? Map<*, *>
+            health?.get("recording") == true
+        }
+
         owner.call("removeDevice", mapOf("deviceId" to deviceId))
         compose.waitFor("Delete the recordings saved on this phone?")
         assertEquals(RecordingState.Idle, RecordingStatus.current.value.state)

@@ -15,8 +15,12 @@ import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Query
 import com.google.firebase.functions.FirebaseFunctionsException
 import com.netprotect.app.createBackend
+import com.netprotect.app.health.HealthReport
+import com.netprotect.app.health.HealthState
+import com.netprotect.app.health.HouseEvent
 import com.netprotect.app.pairing.PairingCode
 import com.netprotect.app.pairing.Phone
 import com.netprotect.app.pairing.isDeviceUser
@@ -45,6 +49,8 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
     var notice: String? by mutableStateOf(null)
         private set
     var phones: List<Phone> by mutableStateOf(emptyList())
+        private set
+    var events: List<HouseEvent> by mutableStateOf(emptyList())
         private set
     var pairingCode: PairingCode? by mutableStateOf(null)
         private set
@@ -196,6 +202,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
                     watched = id
                     household = watchHousehold(id).also { listeners += it }
                     listeners += watchPhones(id)
+                    listeners += watchEvents(id)
                 }
             }
     }
@@ -216,14 +223,43 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
                     role = it.getString("role").orEmpty(),
                     status = it.getString("status"),
                     lastSeenMs = it.getTimestamp("lastSeenAt", ESTIMATE)?.toDate()?.time,
+                    health = healthReport(it.get("health") as? Map<*, *>),
                 )
             }.sortedBy { it.name }
+        }
+
+    private fun healthReport(map: Map<*, *>?) = map?.let {
+        HealthReport(
+            batteryPercent = (it["batteryPercent"] as? Number)?.toInt(),
+            charging = it["charging"] as? Boolean,
+            temperature = (it["batteryTemperature"] as? Number)?.toDouble(),
+            freeStorageGb = (it["freeStorageGb"] as? Number)?.toDouble(),
+            recording = it["recording"] == true,
+            state = HealthState.of(it["healthState"] as? String),
+            stoppedForHeat = it["stoppedForHeat"] == true,
+        )
+    }
+
+    private fun watchEvents(id: String) = backend.db.collection("households/$id/events")
+        .orderBy("startedAt", Query.Direction.DESCENDING)
+        .limit(20)
+        .addSnapshotListener { snapshot, _ ->
+            events = snapshot?.documents.orEmpty().map {
+                HouseEvent(
+                    deviceId = it.getString("deviceId").orEmpty(),
+                    type = it.getString("type").orEmpty(),
+                    startedAtMs = it.getTimestamp("startedAt")?.toDate()?.time ?: 0,
+                    endedAtMs = it.getTimestamp("endedAt")?.toDate()?.time,
+                    batteryPercent = it.getLong("batteryPercent")?.toInt(),
+                )
+            }
         }
 
     private fun stopListening() {
         listeners.forEach { it.remove() }
         listeners.clear()
         phones = emptyList()
+        events = emptyList()
         pairingCode = null
     }
 

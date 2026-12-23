@@ -1,23 +1,19 @@
 package com.netprotect.app.recording
 
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
-import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.netprotect.app.Backend
 import com.netprotect.app.createBackend
-import com.netprotect.app.pairing.HEARTBEAT_MS
 import com.netprotect.app.pairing.isDeviceUser
 
 /**
- * Keeps a paired phone's "last seen" time fresh while it records, and reports its removal.
+ * Notices that a paired phone was removed while it records. Its reports are sent by
+ * [com.netprotect.app.health.PhoneHealth].
  * Recording never waits for this: without internet it simply carries on.
  */
 class DeviceLink private constructor(private val backend: Backend, private val onRemoved: () -> Unit) {
-    private val main = Handler(Looper.getMainLooper())
     private var listener: ListenerRegistration? = null
     private var closed = false
 
@@ -34,20 +30,11 @@ class DeviceLink private constructor(private val backend: Backend, private val o
                     onRemoved()
                 }
             }
-            val beat = object : Runnable {
-                override fun run() {
-                    if (closed) return
-                    document.update(mapOf("status" to "online", "lastSeenAt" to FieldValue.serverTimestamp()))
-                    main.postDelayed(this, HEARTBEAT_MS)
-                }
-            }
-            beat.run()
         }
     }
 
     fun close() {
         closed = true
-        main.removeCallbacksAndMessages(null)
         runCatching { listener?.remove() }
     }
 

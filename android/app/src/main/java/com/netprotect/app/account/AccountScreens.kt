@@ -146,7 +146,7 @@ private fun Home(account: AccountViewModel, state: AccountState.Home, onShowHous
     when (page) {
         HomePage.Cameras -> {
             Text("My cameras", style = MaterialTheme.typography.titleLarge)
-            PhoneList(account.phones, account::renamePhone, account::removePhone)
+            PhoneList(account.phones, account.events, account::renamePhone, account::removePhone)
             Button({ page = HomePage.AddPhone }, Modifier.fillMaxWidth()) { Text("Add phone") }
             OutlinedButton(onShowHouse, Modifier.fillMaxWidth()) { Text("3D house preview") }
             TextButton({ page = HomePage.Settings }) { Text("Settings") }

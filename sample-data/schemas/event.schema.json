@@ -38,7 +38,8 @@
         "forced_entry",
         "tamper",
         "overheat",
-        "offline"
+        "offline",
+        "low_battery"
       ]
     },
     "startedAt": {
@@ -47,9 +48,16 @@
       "pattern": "Z$"
     },
     "endedAt": {
-      "type": "string",
-      "format": "date-time",
-      "pattern": "Z$"
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "confidence": {
       "type": "number",

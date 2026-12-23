@@ -23,6 +23,11 @@ class RecordingWish(context: Context) {
         get() = preferences.getBoolean("wanted", false)
         set(value) = preferences.edit().putBoolean("wanted", value).apply()
 
+    /** Set when recording stopped because the phone was too hot, until the user restarts it. */
+    var stoppedForHeat: Boolean
+        get() = preferences.getBoolean("stoppedForHeat", false)
+        set(value) = preferences.edit().putBoolean("stoppedForHeat", value).apply()
+
     var phoneName: String
         get() = preferences.getString("name", null) ?: "This phone"
         set(value) = preferences.edit().putString("name", value).apply()

@@ -1,13 +1,11 @@
 package com.netprotect.app
 
 import com.netprotect.app.pairing.Job
-import com.netprotect.app.pairing.OFFLINE_AFTER_MS
 import com.netprotect.app.pairing.availableJobs
 import com.netprotect.app.pairing.decodeQr
 import com.netprotect.app.pairing.parseQrContent
 import com.netprotect.app.pairing.qrContent
 import com.netprotect.app.pairing.qrMatrix
-import com.netprotect.app.pairing.shownStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -45,12 +43,5 @@ class PairingTest {
         assertEquals(listOf(Job.Camera, Job.Vibration), availableJobs(hasCamera = true, hasMotionSensor = true))
         assertEquals(listOf(Job.Vibration), availableJobs(hasCamera = false, hasMotionSensor = true))
         assertEquals(emptyList<Job>(), availableJobs(hasCamera = false, hasMotionSensor = false))
-    }
-
-    @Test
-    fun aQuietPhoneIsShownAsOffline() {
-        assertEquals("online", shownStatus("online", 1_000, 1_000 + OFFLINE_AFTER_MS))
-        assertEquals("offline", shownStatus("online", 1_000, 1_001 + OFFLINE_AFTER_MS))
-        assertEquals("offline", shownStatus("online", null, 0))
     }
 }

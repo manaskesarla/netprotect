@@ -47,6 +47,11 @@ service cloud.firestore {
         allow read: if isMember();
       }
 
+      // Written by server functions only.
+      match /events/{eventId} {
+        allow read: if isMember();
+      }
+
       match /devices/{deviceId} {
         allow read: if isMember() || (isActiveDevice() && request.auth.token.deviceId == deviceId);
 
@@ -55,8 +60,11 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
             && isName(request.resource.data.name))
           || (isActiveDevice() && request.auth.token.deviceId == deviceId
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenAt', 'status'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenAt', 'status', 'health'])
             && request.resource.data.lastSeenAt == request.time
+            && request.resource.data.get('health', {}) is map
+            && request.resource.data.get('health', {}).keys().hasOnly(['version', 'deviceId', 'at', 'batteryPercent',
+              'charging', 'batteryTemperature', 'freeStorageGb', 'recording', 'healthState', 'stoppedForHeat'])
             && request.resource.data.status in ['online', 'overheated']);
       }
     }

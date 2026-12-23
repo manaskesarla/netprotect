@@ -26,6 +26,11 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.lifecycleScope
+import com.netprotect.app.health.HealthState
+import com.netprotect.app.health.PhoneHealth
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 
 private const val TAG = "RecordingService"
@@ -51,7 +56,44 @@ class RecordingService : LifecycleService() {
     private var rotation = Surface.ROTATION_0
 
     private var link: DeviceLink? = null
+    private var video = NORMAL_VIDEO
+    private var watchingHealth = false
     private val status get() = RecordingStatus.current.value
+
+    override fun onCreate() {
+        super.onCreate()
+        // Not "immediate": a reading taken while starting or stopping is handled afterwards.
+        lifecycleScope.launch(Dispatchers.Main) { PhoneHealth.current.collect { react(it.state) } }
+    }
+
+    /** Lowers the quality of a hot phone, and stops one that is too hot. */
+    private fun react(health: HealthState) {
+        if (status.state != RecordingState.Starting && status.state != RecordingState.Recording) return
+        if (health == HealthState.TooHot) {
+            stopForHeat()
+            return
+        }
+        val wanted = if (health == HealthState.Hot) COOL_VIDEO else NORMAL_VIDEO
+        if (wanted == video) return
+        video = wanted
+        // Closing finishes the current file; the next one uses the new settings.
+        closeCamera()
+        openCamera()
+    }
+
+    /** Saves the file and stops the camera. Only the user can start it again. */
+    private fun stopForHeat() {
+        if (!move(RecordingEvent.Fail, "Recording stopped: this phone is too hot.")) return
+        RecordingWish(this).stoppedForHeat = true
+        closeCamera()
+        showResumeNotice(
+            this,
+            "Let it cool down, out of the sun and away from fabric.",
+            "Recording stopped: phone is too hot",
+        )
+        PhoneHealth.check(urgent = true) // Tells the owner before this service goes quiet.
+        finish()
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
@@ -85,6 +127,14 @@ class RecordingService : LifecycleService() {
         if (!move(RecordingEvent.Start, startedAt = SystemClock.elapsedRealtime())) return
 
         rotation = displayRotation
+        watchHealth()
+        val health = PhoneHealth.current.value.state
+        if (health == HealthState.TooHot) {
+            stopForHeat()
+            return
+        }
+        video = if (health == HealthState.Hot) COOL_VIDEO else NORMAL_VIDEO
+        RecordingWish(this).stoppedForHeat = false
         RecordingWish(this).wanted = true
         clearResumeNotice(this)
         wakeLock = getSystemService(PowerManager::class.java)
@@ -121,7 +171,7 @@ class RecordingService : LifecycleService() {
         provider = cameras
         val wanted = preferredSize()
         val next = Preview.Builder()
-            .setTargetFrameRate(Range(FRAME_RATE, FRAME_RATE))
+            .setTargetFrameRate(Range(video.frameRate, video.frameRate))
             .setTargetRotation(rotation)
             .setResolutionSelector(
                 ResolutionSelector.Builder()
@@ -136,7 +186,7 @@ class RecordingService : LifecycleService() {
             closeRecorder()
             try {
                 val size = request.resolution
-                val created = SegmentRecorder(store.folder, size.width, size.height, listener)
+                val created = SegmentRecorder(store.folder, size.width, size.height, video, listener)
                 recorder = created
                 request.setTransformationInfoListener(executor) { created.rotationDegrees = it.rotationDegrees }
                 // The camera may still be writing until it says it is done.
@@ -245,7 +295,20 @@ class RecordingService : LifecycleService() {
         recorder = null
     }
 
+    private fun watchHealth() {
+        if (watchingHealth) return
+        watchingHealth = true
+        PhoneHealth.hold(this)
+    }
+
+    private fun stopWatchingHealth() {
+        if (!watchingHealth) return
+        watchingHealth = false
+        PhoneHealth.release()
+    }
+
     private fun finish() {
+        stopWatchingHealth()
         link?.close()
         link = null
         wakeLock?.takeIf { it.isHeld }?.release()
@@ -272,6 +335,7 @@ class RecordingService : LifecycleService() {
 
     override fun onDestroy() {
         closeCamera()
+        stopWatchingHealth()
         link?.close()
         wakeLock?.takeIf { it.isHeld }?.release()
         disk.shutdown()

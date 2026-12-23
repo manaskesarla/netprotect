@@ -21,6 +21,7 @@ class SegmentRecorder(
     private val folder: File,
     private val width: Int,
     private val height: Int,
+    private val settings: VideoSettings,
     private val listener: Listener,
 ) {
     interface Listener {
@@ -55,8 +56,8 @@ class SegmentRecorder(
     init {
         val request = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE)
-            setInteger(MediaFormat.KEY_FRAME_RATE, FRAME_RATE)
+            setInteger(MediaFormat.KEY_BIT_RATE, settings.bitRate)
+            setInteger(MediaFormat.KEY_FRAME_RATE, settings.frameRate)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, KEYFRAME_SECONDS)
         }
         codec.setCallback(object : MediaCodec.Callback() {
@@ -136,7 +137,7 @@ class SegmentRecorder(
         }
         val complete = File(folder, RecordingStore.fileName(startedAtMs, COMPLETE))
         if (!partial.renameTo(complete)) return
-        val endedAtMs = startedAtMs + (lastTimeUs - firstTimeUs) / 1000 + 1000 / FRAME_RATE
+        val endedAtMs = startedAtMs + (lastTimeUs - firstTimeUs) / 1000 + 1000 / settings.frameRate
         listener.onFileComplete(Segment(complete.name, startedAtMs, endedAtMs, complete.length(), width, height))
     }
 

@@ -120,8 +120,10 @@ Smart plugs, long-term battery graphs and sensor fog.
 
 ## Done when
 
-- [ ] Every temperature limit has an automated test.
-- [ ] Overheating safely ends the recording.
-- [ ] Quality doesn't flicker near a limit.
-- [ ] The owner receives one clear offline alert.
-- [ ] The safety check appears before a phone is first used.
+- [x] Every temperature limit has an automated test.
+- [x] Overheating safely ends the recording. Checked with made-up temperatures on a virtual phone.
+- [x] Quality doesn't flicker near a limit.
+- [x] The owner receives one clear offline alert. In the app only; push notifications come with step 6.
+- [x] The safety check appears before a phone is first used.
+
+Still to do on real phones: compare the shown values with the phone's own settings, turn Wi-Fi off and time the alert, and the 1-hour recording.

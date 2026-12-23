@@ -16,18 +16,40 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import com.netprotect.app.health.HealthReport
+import com.netprotect.app.health.HouseEvent
+import com.netprotect.app.health.alertLines
+import com.netprotect.app.health.details
+import com.netprotect.app.health.summary
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
 
-data class Phone(val id: String, val name: String, val role: String, val status: String?, val lastSeenMs: Long?)
+data class Phone(
+    val id: String,
+    val name: String,
+    val role: String,
+    val status: String?,
+    val lastSeenMs: Long?,
+    val health: HealthReport? = null,
+)
 
 /** The owner's list of paired phones. */
 @Composable
-fun PhoneList(phones: List<Phone>, onRename: (Phone, String) -> Unit, onRemove: (Phone) -> Unit) {
+fun PhoneList(
+    phones: List<Phone>,
+    events: List<HouseEvent>,
+    onRename: (Phone, String) -> Unit,
+    onRemove: (Phone) -> Unit,
+) {
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    val time = { ms: Long -> DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ms)) }
+    val moment = { ms: Long -> DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(ms)) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(phones) {
         while (true) {
@@ -44,16 +66,33 @@ fun PhoneList(phones: List<Phone>, onRename: (Phone, String) -> Unit, onRemove: 
             Column(Modifier.padding(12.dp)) {
                 Text(phone.name, style = MaterialTheme.typography.titleMedium)
                 val job = Job.entries.firstOrNull { it.wireName == phone.role }?.label ?: phone.role
-                Text("$job · ${shownStatus(phone.status, phone.lastSeenMs, now)}")
-                phone.lastSeenMs?.let {
-                    Text("Last seen ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))}")
+                val summary = summary(phone, now, time)
+                // The words carry the meaning; the colour only helps them stand out.
+                Text(
+                    "$job · ${summary.headline}",
+                    color = if (summary.problem) MaterialTheme.colorScheme.error else Color.Unspecified,
+                )
+                if (opened == phone.id) {
+                    phone.health?.let { health -> details(health).forEach { Text(it) } }
+                    phone.lastSeenMs?.let { Text("Last seen ${moment(it)}") }
+                    summary.advice.forEach { Text(it) }
                 }
                 Row {
+                    TextButton({ opened = if (opened == phone.id) null else phone.id }) {
+                        Text(if (opened == phone.id) "Hide details" else "Details")
+                    }
                     TextButton({ renaming = phone }) { Text("Rename") }
                     TextButton({ removing = phone }) { Text("Remove") }
                 }
             }
         }
+    }
+
+    val names = phones.associate { it.id to it.name }
+    val alerts = alertLines(events, { names[it] ?: "A removed phone" }, moment)
+    if (alerts.isNotEmpty()) {
+        Text("Recent alerts", style = MaterialTheme.typography.titleLarge)
+        alerts.take(5).forEach { Text(it) }
     }
 
     renaming?.let { phone ->
