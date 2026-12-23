@@ -207,3 +207,55 @@ describe('a paired phone', () => {
     });
   });
 });
+
+describe('asking for a live view', () => {
+  const watch = (who: { call: ReturnType<typeof phone>['call'] }, deviceId: string) =>
+    who.call<{ sessionId: string }>('requestLiveView', { deviceId, quality: 'single' });
+
+  it('is refused to anyone outside the household', async () => {
+    const home = await owner();
+    const camera = await pairedPhone(home);
+    await expect(watch(phone(), camera.deviceId)).rejects.toThrow('Sign in first');
+    await expect(watch(camera, camera.deviceId)).rejects.toThrow('Only a member');
+    const stranger = await owner();
+    await expect(watch(stranger, camera.deviceId)).rejects.toThrow('Unknown camera');
+  });
+
+  it('gives relay access to the two ends only, and ends with the camera', async () => {
+    const home = await owner();
+    const camera = await pairedPhone(home);
+    const { sessionId } = await watch(home, camera.deviceId);
+    const session = `households/${home.householdId}/sessions/${sessionId}`;
+    await expect(home.call('relayAccess', { sessionId })).resolves.toHaveProperty('iceServers');
+    await expect(camera.call('relayAccess', { sessionId })).resolves.toHaveProperty('iceServers');
+    const other = await pairedPhone(home);
+    await expect(other.call('relayAccess', { sessionId })).rejects.toThrow('not part');
+
+    // Asking again replaces the earlier session rather than taking a second place.
+    await watch(home, camera.deviceId);
+    expect((await getDoc(doc(home.db, session))).get('state')).toBe('ended');
+    await expect(home.call('relayAccess', { sessionId })).rejects.toThrow('not part');
+
+    const last = await watch(home, camera.deviceId);
+    await home.call('removeDevice', { deviceId: camera.deviceId });
+    const after = await getDoc(doc(home.db, `households/${home.householdId}/sessions/${last.sessionId}`));
+    expect(after.get('state')).toBe('ended');
+    await expect(watch(home, camera.deviceId)).rejects.toThrow('Unknown camera');
+  });
+
+  it('allows two viewers on a camera at most', async () => {
+    const home = await owner();
+    const camera = await pairedPhone(home);
+    await asServer(async (db) => {
+      for (const viewerId of ['one', 'two']) {
+        await setDoc(doc(db, `households/${home.householdId}/sessions/${viewerId}`), {
+          deviceId: camera.deviceId,
+          viewerId,
+          state: 'live',
+          expiresAt: new Date(Date.now() + 60_000),
+        });
+      }
+    });
+    await expect(watch(home, camera.deviceId)).rejects.toThrow('already watching');
+  });
+});

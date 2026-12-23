@@ -36,7 +36,12 @@ import com.netprotect.app.pairing.PhoneList
 
 /** Everything a viewer sees: sign-in, verification, household setup and the home screen. */
 @Composable
-fun AccountScreens(onLeave: () -> Unit, onShowHouse: () -> Unit, account: AccountViewModel = viewModel()) {
+fun AccountScreens(
+    onLeave: () -> Unit,
+    onShowHouse: () -> Unit,
+    onWatch: () -> Unit,
+    account: AccountViewModel = viewModel(),
+) {
     val scroll = rememberScrollState()
     val focus = LocalFocusManager.current
     // Messages sit at the top with the keyboard closed, so they can't be hidden behind it.
@@ -59,7 +64,7 @@ fun AccountScreens(onLeave: () -> Unit, onShowHouse: () -> Unit, account: Accoun
             AccountState.SignedOut -> SignIn(account, onLeave)
             is AccountState.Unverified -> Verify(account, state.email)
             AccountState.NeedsHousehold -> CreateHousehold(account)
-            is AccountState.Home -> Home(account, state, onShowHouse)
+            is AccountState.Home -> Home(account, state, onShowHouse, onWatch)
         }
     }
 }
@@ -135,7 +140,12 @@ private fun CreateHousehold(account: AccountViewModel) {
 private enum class HomePage { Cameras, AddPhone, Settings, Delete }
 
 @Composable
-private fun Home(account: AccountViewModel, state: AccountState.Home, onShowHouse: () -> Unit) {
+private fun Home(
+    account: AccountViewModel,
+    state: AccountState.Home,
+    onShowHouse: () -> Unit,
+    onWatch: () -> Unit,
+) {
     var page by rememberSaveable { mutableStateOf(HomePage.Cameras) }
     var confirmingSignOut by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = page != HomePage.Cameras) { page = HomePage.Cameras; account.clearMessages() }
@@ -146,6 +156,7 @@ private fun Home(account: AccountViewModel, state: AccountState.Home, onShowHous
     when (page) {
         HomePage.Cameras -> {
             Text("My cameras", style = MaterialTheme.typography.titleLarge)
+            Button(onWatch, Modifier.fillMaxWidth()) { Text("Watch live") }
             PhoneList(account.phones, account.events, account::renamePhone, account::removePhone)
             Button({ page = HomePage.AddPhone }, Modifier.fillMaxWidth()) { Text("Add phone") }
             OutlinedButton(onShowHouse, Modifier.fillMaxWidth()) { Text("3D house preview") }

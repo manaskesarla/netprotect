@@ -5,6 +5,7 @@ import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import org.json.JSONObject
 import java.net.URL
@@ -18,6 +19,12 @@ class OtherPhone(context: Context, name: String) {
         ?: FirebaseApp.initializeApp(context, createBackend(context).auth.app.options, name)
     val auth = FirebaseAuth.getInstance(app).apply { runCatching { useEmulator(BuildConfig.EMULATOR_HOST, 9099) } }
     private val functions = FirebaseFunctions.getInstance(app).apply { useEmulator(BuildConfig.EMULATOR_HOST, 5001) }
+
+    /** The same services the app's own screens would be given. */
+    val backend by lazy {
+        val database = FirebaseFirestore.getInstance(app).apply { useEmulator(BuildConfig.EMULATOR_HOST, 8085) }
+        Backend(auth, functions) { database }
+    }
 
     fun call(function: String, data: Map<String, Any> = emptyMap()): Map<*, *> =
         await(functions.getHttpsCallable(function).call(data)).getData() as Map<*, *>

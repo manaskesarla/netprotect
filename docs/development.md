@@ -39,3 +39,17 @@ The 3D page needs Android System WebView 61 or newer, with WebGL 2. Update WebVi
 ## Real Firebase project
 
 Not created yet, so release builds can't sign in. Before creating one and enabling paid features, review current prices and set a budget alert. An alert does not cap spending. Pairing also needs the functions service account to have the Service Account Token Creator role, so it can make sign-in tokens. Never commit `google-services.json` or service account keys.
+
+## Live view and the relay
+
+Without a relay, phones can only connect directly. To try one locally, install coturn and run it on the computer only:
+
+```sh
+turnserver -n --listening-ip=127.0.0.1 --relay-ip=127.0.0.1 --use-auth-secret \
+  --static-auth-secret=local-test-only --realm=netprotect --allow-loopback-peers \
+  --denied-peer-ip=10.0.0.0-10.255.255.255 --no-tls
+```
+
+Put `TURN_URLS=turn:10.0.2.2:3478` and `TURN_SECRET=local-test-only` in `functions/.env.local` (never committed), restart the Firebase emulators, and build with `-PrelayOnly=true` to force the relay. Keep the `--denied-peer-ip` line: without it, coturn's errors for unreachable private addresses stopped emulators connecting.
+
+A public relay must not use `--allow-loopback-peers`, and should deny all private address ranges. For Cloudflare instead, set `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_KEY_TOKEN`.

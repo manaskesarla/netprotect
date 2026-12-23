@@ -19,6 +19,7 @@ import android.view.Surface
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraState
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
@@ -29,6 +30,7 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.netprotect.app.health.HealthState
 import com.netprotect.app.health.PhoneHealth
+import com.netprotect.app.live.LiveSender
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
@@ -49,6 +51,9 @@ class RecordingService : LifecycleService() {
 
     private var provider: ProcessCameraProvider? = null
     private var preview: Preview? = null
+    private var analysis: ImageAnalysis? = null
+    private val frames = Executors.newSingleThreadExecutor()
+    @Volatile private var live: LiveSender? = null
     private var camera: Camera? = null
     private var recorder: SegmentRecorder? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -145,6 +150,7 @@ class RecordingService : LifecycleService() {
             // The owner removed this phone.
             stop()
         }
+        live = LiveSender.open(this)
         disk.execute {
             store.repair()
             main.post { openCamera() }
@@ -197,9 +203,31 @@ class RecordingService : LifecycleService() {
             }
         }
         cameras.unbindAll()
-        camera = cameras.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, next)
+        camera = try {
+            val pictures = liveFrames()
+            cameras.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, next, pictures)
+                .also { analysis = pictures }
+        } catch (e: IllegalArgumentException) {
+            // A phone that can't do both keeps recording and goes without live view.
+            Log.w(TAG, "No live view on this camera", e)
+            cameras.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, next)
+        }
         preview = next
     }
+
+    /** The small frames live view sends. They are dropped, not queued, when the phone is busy. */
+    private fun liveFrames() = ImageAnalysis.Builder()
+        .setTargetRotation(rotation)
+        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+        .setResolutionSelector(
+            ResolutionSelector.Builder()
+                .setResolutionStrategy(
+                    ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER),
+                )
+                .build(),
+        )
+        .build()
+        .apply { setAnalyzer(frames) { image -> live?.frame(image) ?: image.close() } }
 
     /** 1280x720, or 640x480 on a weak phone or one whose encoder can't manage more. */
     private fun preferredSize(): Size {
@@ -286,6 +314,8 @@ class RecordingService : LifecycleService() {
         main.removeCallbacksAndMessages(null)
         preview?.let { provider?.unbind(it) }
         preview = null
+        analysis?.let { provider?.unbind(it) }
+        analysis = null
         camera = null
         closeRecorder()
     }
@@ -307,7 +337,13 @@ class RecordingService : LifecycleService() {
         PhoneHealth.release()
     }
 
+    private fun stopLive() {
+        live?.close(LiveSender.reasonFor(PhoneHealth.current.value.state))
+        live = null
+    }
+
     private fun finish() {
+        stopLive()
         stopWatchingHealth()
         link?.close()
         link = null
@@ -335,10 +371,12 @@ class RecordingService : LifecycleService() {
 
     override fun onDestroy() {
         closeCamera()
+        stopLive()
         stopWatchingHealth()
         link?.close()
         wakeLock?.takeIf { it.isHeld }?.release()
         disk.shutdown()
+        frames.shutdown()
         // A service destroyed while recording must not leave the screen saying it records.
         if (status.state != RecordingState.Error) RecordingStatus.current.value = RecordingStatus()
         super.onDestroy()

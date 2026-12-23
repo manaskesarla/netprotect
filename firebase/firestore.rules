@@ -47,6 +47,31 @@ service cloud.firestore {
         allow read: if isMember();
       }
 
+      // A live view. The server creates it; only its viewer and its camera can see or fill it.
+      match /sessions/{sessionId} {
+        function isViewer() {
+          return isMember() && resource.data.viewerId == request.auth.uid;
+        }
+        function isCamera() {
+          return isActiveDevice() && resource.data.deviceId == request.auth.token.deviceId;
+        }
+        function changed() {
+          return request.resource.data.diff(resource.data).affectedKeys();
+        }
+
+        allow read: if isViewer() || isCamera();
+
+        allow update: if !(resource.data.state in ['ended', 'failed'])
+          && ((isViewer()
+                && changed().hasOnly(['state', 'answer', 'viewerCandidates', 'path'])
+                && request.resource.data.state in ['connecting', 'live', 'ended', 'failed'])
+            || (isCamera()
+                && changed().hasOnly(['state', 'offer', 'cameraCandidates', 'seenAt', 'error'])
+                && request.resource.data.get('seenAt', request.time) <= request.time
+                && (request.resource.data.state == resource.data.state
+                  || request.resource.data.state in ['connecting', 'ended', 'failed'])));
+      }
+
       // Written by server functions only.
       match /events/{eventId} {
         allow read: if isMember();

@@ -44,6 +44,7 @@ import com.netprotect.app.health.PhoneCondition
 import com.netprotect.app.health.PhoneHealth
 import com.netprotect.app.health.RESTART_BELOW_C
 import com.netprotect.app.health.mayRestart
+import com.netprotect.app.live.LiveSender
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -201,6 +202,8 @@ private fun Recording(status: RecordingStatus) {
         Text("Starting the camera…", style = MaterialTheme.typography.headlineMedium)
     }
     Text("You can turn the screen off. Recording carries on.", textAlign = TextAlign.Center)
+    val watching by LiveSender.watching.collectAsState()
+    if (watching > 0) Text("Someone is watching live.")
     Button({ RecordingRequests.confirmStop = true }, Modifier.fillMaxWidth()) { Text("Stop") }
 }
 

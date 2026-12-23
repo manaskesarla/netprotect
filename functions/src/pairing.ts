@@ -4,6 +4,7 @@ import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { requireVerifiedUser } from './auth.js';
 import { hash, newSecret, newTypedCode, tidyTypedCode } from './codes.js';
+import { endSessions } from './live.js';
 import { deviceName } from './names.js';
 
 /** Most active camera and vibration phones per household. */
@@ -136,6 +137,7 @@ export const removeDevice = onCall(async (request) => {
   const device = getFirestore().doc(`households/${householdId}/devices/${deviceId}`);
   if (!(await device.get()).exists) throw new HttpsError('not-found', 'Unknown phone.');
   await device.update({ active: false, status: 'offline' });
+  await endSessions(householdId, deviceId);
   await endSignIn(deviceId);
   return { removed: true };
 });

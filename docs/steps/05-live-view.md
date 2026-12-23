@@ -116,8 +116,10 @@ Two-way talk, zoom, computer viewing and watching old footage.
 
 ## Done when
 
-- [ ] A stream normally opens within 5 seconds.
-- [ ] Delay is normally below 2 seconds.
-- [ ] It works on mobile data and through the relay.
-- [ ] Recording continues without extra gaps.
-- [ ] Unauthorised users are refused by the server.
+- [ ] A stream normally opens within 5 seconds. About 3 seconds on an emulator; not timed on real phones.
+- [ ] Delay is normally below 2 seconds. Not measured.
+- [ ] It works on mobile data and through the relay. Relay tried with emulators; mobile data not tried.
+- [x] Recording continues without extra gaps. On an emulator.
+- [x] Unauthorised users are refused by the server.
+
+See [the results](../results/live-view.md).

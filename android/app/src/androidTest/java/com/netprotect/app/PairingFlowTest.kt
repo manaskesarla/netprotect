@@ -11,25 +11,29 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
 import com.netprotect.app.health.SafetyCheck
 import com.netprotect.app.recording.RecordingStore
-import org.junit.Before
+import com.netprotect.app.recording.RecordingWish
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 
 /** Needs the emulators running on the computer: `npm --prefix firebase run emulators`. */
 class PairingFlowTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
-
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val email = "pair${System.currentTimeMillis()}@example.com"
 
-    @Before
-    fun startSignedOut() {
-        createBackend(context).auth.signOut()
-        SafetyCheck(context).done = true
-        RecordingStore.open(context).deleteAll() // A removed phone asks about any left over.
-        compose.activityRule.scenario.recreate()
+    /** Runs before the app opens, so it starts signed out whatever earlier tests left behind. */
+    @get:Rule(order = 0)
+    val clean = object : ExternalResource() {
+        override fun before() {
+            createBackend(context).auth.signOut()
+            SafetyCheck(context).done = true
+            RecordingStore.open(context).deleteAll() // A removed phone asks about any left over.
+            RecordingWish(context).wanted = false
+        }
     }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
 
     private fun newOwner(): OtherPhone {
         val owner = OtherPhone(context, "owner")

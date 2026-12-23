@@ -17,6 +17,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Where debug builds find the emulators. For a real phone on USB, build with
         // -PemulatorHost=127.0.0.1 and run `adb reverse` for each port.
+        // -PrelayOnly=true forces live video through the relay, to test it.
+        buildConfigField("boolean", "RELAY_ONLY", "${providers.gradleProperty("relayOnly").getOrElse("false").toBoolean()}")
         buildConfigField("String", "EMULATOR_HOST", "\"${providers.gradleProperty("emulatorHost").getOrElse("10.0.2.2")}\"")
     }
 
@@ -82,6 +84,7 @@ dependencies {
     implementation(libs.camera.lifecycle)
     implementation(libs.camera.view)
     implementation(libs.zxing.core)
+    implementation(libs.webrtc)
     implementation(libs.lifecycle.service)
     implementation(libs.room.runtime)
     ksp(libs.room.compiler)

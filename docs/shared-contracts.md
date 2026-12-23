@@ -25,6 +25,7 @@ Every step reads and writes these formats. Keeping them stable is what allows st
 | `households/{householdId}/members/{userId}` | `version`, `role`, `joinedAt` |
 | `users/{userId}` | `version`, `householdId` |
 | `households/{householdId}/devices/{deviceId}` | The device format below, plus `active` |
+| `households/{householdId}/sessions/{sessionId}` | A live view: see below |
 | `pairingCodes/{householdId}` | Hashed codes, expiry and use. Server only. |
 | `pairingAttempts/{hashed address}` | Count of wrong codes. Server only. |
 
@@ -200,6 +201,19 @@ The [`sample-data`](../sample-data) folder holds these, with a JSON schema for e
 | Recorded vibrations: still, knock, door opening, hard impact | 13 |
 
 Use staged footage of people who agreed to it. Never commit real home layouts, real security footage or secret keys to the repo.
+
+## Live view session
+
+The server creates it for a household member (`requestLiveView`). Only that viewer and the chosen camera can read or add to it, and video never goes through it.
+
+| Field | Written by | Meaning |
+|---|---|---|
+| `version`, `sessionId`, `householdId`, `deviceId`, `viewerId`, `quality`, `createdAt`, `expiresAt` | Server | `quality` is `grid` or `single`. An unused session expires after 60 seconds. |
+| `state` | All | `requested`, `connecting`, `live`, `ended` or `failed`. An ended or failed session stays that way. |
+| `offer`, `cameraCandidates`, `seenAt`, `error` | Camera | WebRTC connection details. `seenAt` is refreshed while it serves the session. |
+| `answer`, `viewerCandidates`, `path` | Viewer | `path` is `direct` or `relay`. |
+
+Each camera takes at most two viewers. Records are deleted about 10 minutes after they stop being used.
 
 ## Security and privacy rules
 

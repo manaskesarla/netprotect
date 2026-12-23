@@ -22,15 +22,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.netprotect.app.account.AccountScreens
+import com.netprotect.app.live.LiveScreen
 import com.netprotect.app.pairing.CameraScreens
 
-enum class Screen { Start, Camera, Viewer, House }
+enum class Screen { Start, Camera, Viewer, House, Live }
 
 @Composable
 fun NetProtectApp(startAt: Screen = Screen.Start) {
     var screen by rememberSaveable { mutableStateOf(startAt) }
     BackHandler(enabled = screen != Screen.Start) {
-        screen = if (screen == Screen.House) Screen.Viewer else Screen.Start
+        screen = if (screen == Screen.House || screen == Screen.Live) Screen.Viewer else Screen.Start
     }
 
     MaterialTheme {
@@ -54,7 +55,9 @@ fun NetProtectApp(startAt: Screen = Screen.Start) {
                     Screen.Viewer -> AccountScreens(
                         onLeave = { screen = Screen.Start },
                         onShowHouse = { screen = Screen.House },
+                        onWatch = { screen = Screen.Live },
                     )
+                    Screen.Live -> LiveScreen({ screen = Screen.Viewer }, Modifier.weight(1f))
                     Screen.House -> {
                         HouseView(Modifier.weight(1f).fillMaxWidth())
                         Button({ screen = Screen.Viewer }) { Text(stringResource(R.string.back)) }

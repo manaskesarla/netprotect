@@ -46,4 +46,7 @@ enum class Job(val wireName: String, val label: String) {
 fun availableJobs(hasCamera: Boolean, hasMotionSensor: Boolean): List<Job> =
     listOfNotNull(Job.Camera.takeIf { hasCamera }, Job.Vibration.takeIf { hasMotionSensor })
 
+/** Most phones in a household; the server enforces it. */
+const val PHONE_LIMIT = 5
+
 val SUGGESTED_NAMES = listOf("Hallway", "Kitchen", "Front door")
