@@ -69,6 +69,13 @@
     },
     "stoppedForHeat": {
       "type": "boolean"
+    },
+    "detection": {
+      "enum": [
+        "off",
+        "on",
+        "paused"
+      ]
     }
   }
 }

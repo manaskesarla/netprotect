@@ -46,7 +46,8 @@ schema("health-report", obj(
     batteryPercent=nullable({"type": "integer", "minimum": 0, "maximum": 100}),
     charging={"type": "boolean"}, batteryTemperature=nullable(number),
     freeStorageGb={"type": "number", "minimum": 0}, recording={"type": "boolean"},
-    healthState={"enum": ["unknown", "normal", "warm", "hot", "too_hot"]}, stoppedForHeat={"type": "boolean"}))
+    healthState={"enum": ["unknown", "normal", "warm", "hot", "too_hot"]}, stoppedForHeat={"type": "boolean"},
+    detection={"enum": ["off", "on", "paused"]}))
 schema("house-plan", obj(
     None, version=version, householdId=ident("home"), wallHeight=positive,
     rooms={"type": "array", "minItems": 1, "items": obj(None, id=text, name=text, polygon=polygon)},
@@ -60,7 +61,10 @@ schema("device-placement", obj(
     pitch={"type": "number", "minimum": -90, "maximum": 90},
     horizontalFov={**positive, "maximum": 180}, verticalFov={**positive, "maximum": 180},
     rangeMetres=positive, openingId=nullable(text)))
-schema("event", obj(None, version=version, eventId=ident("evt"), householdId=ident("home"), deviceId=ident("dev"),
+schema("event", obj(
+    ["version", "eventId", "householdId", "deviceId", "type", "startedAt", "endedAt", "confidence", "clipId"],
+    notAPerson={"type": "boolean"}, batteryPercent={"type": "integer", "minimum": 0, "maximum": 100},
+    version=version, eventId=ident("evt"), householdId=ident("home"), deviceId=ident("dev"),
                     type={"enum": ["person", "knock", "opened", "forced_entry", "tamper", "overheat", "offline", "low_battery"]},
                     startedAt=time, endedAt=nullable(time), confidence=unit, clipId=nullable(ident("clip"))))
 schema("clip", obj(None, version=version, clipId=ident("clip"), deviceId=ident("dev"), startedAt=time,

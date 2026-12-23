@@ -6,6 +6,11 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow get: if request.auth != null && request.auth.uid == userId;
+
+      // Where to send this person's notifications.
+      match /tokens/{token} {
+        allow read, create, update, delete: if request.auth != null && request.auth.uid == userId;
+      }
     }
 
     // pairingCodes and pairingAttempts have no rule: only server functions can touch them.
@@ -72,24 +77,46 @@ service cloud.firestore {
                   || request.resource.data.state in ['connecting', 'ended', 'failed'])));
       }
 
-      // Written by server functions only.
+      // Health events are written by server functions; person events by the camera that saw them.
       match /events/{eventId} {
+        function isOwnPersonEvent(event) {
+          return isActiveDevice() && event.deviceId == request.auth.token.deviceId && event.type == 'person';
+        }
+        function isSound(event) {
+          return event.confidence is number && event.confidence >= 0 && event.confidence <= 1
+            && event.startedAt is timestamp && (event.endedAt == null || event.endedAt is timestamp);
+        }
+
         allow read: if isMember();
+
+        allow create: if isOwnPersonEvent(request.resource.data) && isSound(request.resource.data)
+          && request.resource.data.keys().hasOnly(['version', 'eventId', 'householdId', 'deviceId', 'type',
+            'startedAt', 'endedAt', 'confidence', 'clipId'])
+          && request.resource.data.version == 1 && request.resource.data.eventId == eventId
+          && request.resource.data.householdId == householdId && request.resource.data.clipId == null;
+
+        allow update: if (isOwnPersonEvent(resource.data) && isSound(request.resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['endedAt', 'confidence']))
+          || (isMember() && resource.data.type == 'person'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notAPerson'])
+            && request.resource.data.notAPerson is bool);
       }
 
       match /devices/{deviceId} {
         allow read: if isMember() || (isActiveDevice() && request.auth.token.deviceId == deviceId);
 
-        // The owner renames phones. A phone only reports that it is still there.
+        // The owner renames phones and sets their alerts. A phone only reports how it is.
         allow update: if (isMember()
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
-            && isName(request.resource.data.name))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'sensitivity', 'alertsOff'])
+            && isName(request.resource.data.name)
+            && request.resource.data.get('sensitivity', 'normal') in ['low', 'normal', 'high']
+            && request.resource.data.get('alertsOff', false) is bool)
           || (isActiveDevice() && request.auth.token.deviceId == deviceId
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenAt', 'status', 'health'])
             && request.resource.data.lastSeenAt == request.time
             && request.resource.data.get('health', {}) is map
             && request.resource.data.get('health', {}).keys().hasOnly(['version', 'deviceId', 'at', 'batteryPercent',
-              'charging', 'batteryTemperature', 'freeStorageGb', 'recording', 'healthState', 'stoppedForHeat'])
+              'charging', 'batteryTemperature', 'freeStorageGb', 'recording', 'healthState', 'stoppedForHeat', 'detection'])
             && request.resource.data.status in ['online', 'overheated']);
       }
     }

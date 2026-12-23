@@ -125,8 +125,10 @@ Face recognition, tracking between cameras or identifying a named person.
 
 ## Done when
 
-- [ ] The sample person video creates one event, and the empty one creates none.
+- [ ] The sample person video creates one event, and the empty one creates none. The empty one creates none; the person video hasn't been filmed.
 - [ ] Accuracy is measured on at least 20 clips, with separate results for those set aside.
-- [ ] A notification normally arrives within 10 seconds.
-- [ ] Events created offline arrive once, without duplicates.
-- [ ] Recording stays reliable while detection runs.
+- [ ] A notification normally arrives within 10 seconds. Needs a real Firebase project.
+- [x] Events created offline arrive once, without duplicates.
+- [x] Recording stays reliable while detection runs. On an emulator.
+
+See [the results](../results/detection.md).

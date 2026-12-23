@@ -14,6 +14,7 @@ import android.util.Log
 import com.google.firebase.firestore.FieldValue
 import com.netprotect.app.Backend
 import com.netprotect.app.createBackend
+import com.netprotect.app.detect.PersonWatch
 import com.netprotect.app.pairing.isDeviceUser
 import com.netprotect.app.recording.RecordingState
 import com.netprotect.app.recording.RecordingStatus
@@ -129,7 +130,8 @@ object PhoneHealth {
         val reading = condition.reading ?: return
         val recording = RecordingStatus.current.value.state == RecordingState.Recording
         val stoppedForHeat = RecordingWish(context).stoppedForHeat
-        val important = listOf(reading.charging, recording, condition.state, stoppedForHeat)
+        val detection = PersonWatch.current.value
+        val important = listOf(reading.charging, recording, condition.state, stoppedForHeat, detection)
         if (user.uid != sentFor) sentAt = null
         if (!urgent && !reportDue(sentAt?.let { now - it }, important != sent)) return
         sentAt = now
@@ -155,6 +157,7 @@ object PhoneHealth {
                         "recording" to recording,
                         "healthState" to condition.state.wireName,
                         "stoppedForHeat" to stoppedForHeat,
+                        "detection" to detection.wireName,
                     ),
                 ),
             )

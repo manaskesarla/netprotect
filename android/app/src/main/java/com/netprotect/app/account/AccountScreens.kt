@@ -3,6 +3,18 @@ package com.netprotect.app.account
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Switch
+import androidx.compose.ui.platform.LocalContext
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.netprotect.app.alerts.AlertRequests
+import com.netprotect.app.alerts.AlertSettings
+import java.text.DateFormat
+import java.util.Date
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -157,7 +169,16 @@ private fun Home(
         HomePage.Cameras -> {
             Text("My cameras", style = MaterialTheme.typography.titleLarge)
             Button(onWatch, Modifier.fillMaxWidth()) { Text("Watch live") }
-            PhoneList(account.phones, account.events, account::renamePhone, account::removePhone)
+            PhoneList(
+                account.phones,
+                account.events,
+                account::renamePhone,
+                account::removePhone,
+                account::setSensitivity,
+                // The button says what it will do: an "off" camera is turned on.
+                { phone, off -> account.setAlerts(phone, on = off) },
+                account::markNotAPerson,
+            )
             Button({ page = HomePage.AddPhone }, Modifier.fillMaxWidth()) { Text("Add phone") }
             OutlinedButton(onShowHouse, Modifier.fillMaxWidth()) { Text("3D house preview") }
             TextButton({ page = HomePage.Settings }) { Text("Settings") }
@@ -168,12 +189,15 @@ private fun Home(
             page = HomePage.Cameras
         }
         HomePage.Settings -> {
+            AlertPreferences()
             Button({ confirmingSignOut = true }, Modifier.fillMaxWidth(), enabled = !account.busy) { Text("Sign out") }
             OutlinedButton({ page = HomePage.Delete }, Modifier.fillMaxWidth()) { Text("Delete household") }
             TextButton({ page = HomePage.Cameras }) { Text("Back") }
         }
         HomePage.Delete -> DeleteHousehold(account, state.name) { page = HomePage.Settings; account.clearMessages() }
     }
+
+    TappedAlert(account, onWatch)
 
     if (confirmingSignOut) {
         AlertDialog(
@@ -183,6 +207,45 @@ private fun Home(
             confirmButton = { TextButton({ confirmingSignOut = false; account.signOut() }) { Text("Yes, sign out") } },
             dismissButton = { TextButton({ confirmingSignOut = false }) { Text("Cancel") } },
         )
+    }
+}
+
+/** What a tapped notification was about. */
+@Composable
+private fun TappedAlert(account: AccountViewModel, onWatch: () -> Unit) {
+    val event = account.events.firstOrNull { it.id == AlertRequests.eventId } ?: return
+    val camera = account.phones.firstOrNull { it.id == event.deviceId }?.name ?: "a removed phone"
+    val time = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(event.startedAtMs))
+    AlertDialog(
+        onDismissRequest = { AlertRequests.eventId = null },
+        title = { Text("Person seen in $camera") },
+        text = { Text(time) },
+        confirmButton = { TextButton({ AlertRequests.eventId = null; onWatch() }) { Text("Watch live") } },
+        dismissButton = {
+            TextButton({ account.markNotAPerson(event.id); AlertRequests.eventId = null }) { Text("Not a person") }
+        },
+    )
+}
+
+@Composable
+private fun AlertPreferences() {
+    val context = LocalContext.current
+    val settings = remember { AlertSettings(context) }
+    var hidden by remember { mutableStateOf(settings.hideRoomName) }
+    if (Build.VERSION.SDK_INT >= 33) {
+        var allowed by remember {
+            mutableStateOf(context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+        }
+        val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
+        if (!allowed) {
+            Button({ ask.launch(Manifest.permission.POST_NOTIFICATIONS) }, Modifier.fillMaxWidth()) {
+                Text("Allow notifications")
+            }
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Switch(hidden, { hidden = it; settings.hideRoomName = it })
+        Text("  Hide the room name on the lock screen")
     }
 }
 

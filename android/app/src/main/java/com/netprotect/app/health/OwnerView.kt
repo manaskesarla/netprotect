@@ -17,6 +17,7 @@ data class HealthReport(
     val recording: Boolean,
     val state: HealthState,
     val stoppedForHeat: Boolean,
+    val detectionPaused: Boolean = false,
 )
 
 data class PhoneSummary(val headline: String, val problem: Boolean, val advice: List<String> = emptyList())
@@ -51,6 +52,9 @@ fun summary(phone: Phone, nowMs: Long, time: (Long) -> String): PhoneSummary {
         }
         if (health?.state == HealthState.Warm && !tooHot) {
             add("Warm: video quality may drop soon" to "Move it out of the sun and away from fabric or paper.")
+        }
+        if (health?.detectionPaused == true && health.recording) {
+            add("Detection paused" to "This phone records but can't look for people. Restart recording on it.")
         }
         if (health?.freeStorageGb != null && health.freeStorageGb < ALMOST_FULL_GB) {
             add("Storage is almost full" to "Delete other files on that phone.")
@@ -90,20 +94,27 @@ data class HouseEvent(
     val startedAtMs: Long,
     val endedAtMs: Long?,
     val batteryPercent: Int? = null,
+    val id: String = "",
+    val notAPerson: Boolean = false,
 )
+
+/** One line of the alert list. [personEventId] is set where the owner can say it was not a person. */
+data class AlertLine(val text: String, val personEventId: String? = null)
 
 /**
  * The alert list, newest first. Phones that went offline together are one line, because that
  * usually means the home lost power or internet.
  */
-fun alertLines(events: List<HouseEvent>, name: (String) -> String, time: (Long) -> String): List<String> {
+fun alertLines(events: List<HouseEvent>, name: (String) -> String, time: (Long) -> String): List<AlertLine> {
     val rest = events.sortedByDescending { it.startedAtMs }.toMutableList()
-    val lines = mutableListOf<String>()
+    val lines = mutableListOf<AlertLine>()
     while (rest.isNotEmpty()) {
         val first = rest.removeAt(0)
         val phone = name(first.deviceId)
         val at = time(first.startedAtMs)
-        lines += when (first.type) {
+        val personEventId = first.id.takeIf { first.type == "person" && !first.notAPerson }
+        val text = when (first.type) {
+            "person" -> "$at: Person seen in $phone." + if (first.notAPerson) " Marked as not a person." else ""
             "offline" -> {
                 val together = rest.filter { it.type == "offline" && first.startedAtMs - it.startedAtMs <= SIMULTANEOUS_MS }
                 rest.removeAll(together.toSet())
@@ -120,6 +131,7 @@ fun alertLines(events: List<HouseEvent>, name: (String) -> String, time: (Long) 
             "low_battery" -> "$at: $phone battery was at ${first.batteryPercent?.let { "$it%" } ?: "a low level"}."
             else -> "$at: $phone reported ${first.type}."
         }
+        lines += AlertLine(text, personEventId)
     }
     return lines
 }

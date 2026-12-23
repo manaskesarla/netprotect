@@ -18,6 +18,9 @@ import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.functions.FirebaseFunctionsException
 import com.netprotect.app.createBackend
+import com.netprotect.app.alerts.registerForAlerts
+import com.netprotect.app.alerts.stopAlerts
+import com.netprotect.app.detect.Sensitivity
 import com.netprotect.app.health.HealthReport
 import com.netprotect.app.health.HealthState
 import com.netprotect.app.health.HouseEvent
@@ -142,6 +145,20 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
             .addOnFailureListener { error = Failure.Other.message() }
     }
 
+    fun setSensitivity(phone: Phone, value: Sensitivity) = change("devices/${phone.id}", "sensitivity", value.wireName)
+
+    /** [on] true means alerts for this camera are wanted again. Recording is not affected. */
+    fun setAlerts(phone: Phone, on: Boolean) = change("devices/${phone.id}", "alertsOff", !on)
+
+    fun markNotAPerson(eventId: String) = change("events/$eventId", "notAPerson", true)
+
+    private fun change(path: String, field: String, value: Any) {
+        val home = state as? AccountState.Home ?: return
+        // Not awaited: the change shows at once and is sent when there is a connection.
+        backend.db.document("households/${home.householdId}/$path").update(field, value)
+            .addOnFailureListener { error = Failure.Other.message() }
+    }
+
     fun removePhone(phone: Phone) = run {
         backend.functions.getHttpsCallable("removeDevice").call(mapOf("deviceId" to phone.id)).await()
     }
@@ -165,6 +182,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
 
     fun signOut() = run {
         stopListening()
+        stopAlerts(backend)
         state = AccountState.Loading // The old household leaves the screen first.
         backend.auth.signOut()
         backend.clearSavedData()
@@ -203,6 +221,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
                     household = watchHousehold(id).also { listeners += it }
                     listeners += watchPhones(id)
                     listeners += watchEvents(id)
+                    registerForAlerts(backend)
                 }
             }
     }
@@ -224,6 +243,8 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
                     status = it.getString("status"),
                     lastSeenMs = it.getTimestamp("lastSeenAt", ESTIMATE)?.toDate()?.time,
                     health = healthReport(it.get("health") as? Map<*, *>),
+                    sensitivity = Sensitivity.of(it.getString("sensitivity")),
+                    alertsOff = it.getBoolean("alertsOff") == true,
                 )
             }.sortedBy { it.name }
         }
@@ -237,6 +258,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
             recording = it["recording"] == true,
             state = HealthState.of(it["healthState"] as? String),
             stoppedForHeat = it["stoppedForHeat"] == true,
+            detectionPaused = it["detection"] == "paused",
         )
     }
 
@@ -251,6 +273,8 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
                     startedAtMs = it.getTimestamp("startedAt")?.toDate()?.time ?: 0,
                     endedAtMs = it.getTimestamp("endedAt")?.toDate()?.time,
                     batteryPercent = it.getLong("batteryPercent")?.toInt(),
+                    id = it.id,
+                    notAPerson = it.getBoolean("notAPerson") == true,
                 )
             }
         }

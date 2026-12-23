@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.netprotect.app.pairing.isDeviceUser
+import com.netprotect.app.alerts.AlertRequests
+import com.netprotect.app.alerts.EXTRA_EVENT
 import com.netprotect.app.recording.EXTRA_CONFIRM_STOP
 import com.netprotect.app.recording.EXTRA_RESUME
 import com.netprotect.app.recording.RecordingRequests
@@ -37,5 +39,6 @@ class MainActivity : ComponentActivity() {
     private fun takeRequests(intent: Intent) {
         if (intent.getBooleanExtra(EXTRA_RESUME, false)) RecordingRequests.resume = true
         if (intent.getBooleanExtra(EXTRA_CONFIRM_STOP, false)) RecordingRequests.confirmStop = true
+        intent.getStringExtra(EXTRA_EVENT)?.let { AlertRequests.eventId = it }
     }
 }

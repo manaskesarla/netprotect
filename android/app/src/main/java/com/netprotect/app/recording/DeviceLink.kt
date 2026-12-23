@@ -9,11 +9,15 @@ import com.netprotect.app.createBackend
 import com.netprotect.app.pairing.isDeviceUser
 
 /**
- * Notices that a paired phone was removed while it records. Its reports are sent by
+ * Follows the owner's settings for a phone while it records, and notices its removal. Its reports are sent by
  * [com.netprotect.app.health.PhoneHealth].
  * Recording never waits for this: without internet it simply carries on.
  */
-class DeviceLink private constructor(private val backend: Backend, private val onRemoved: () -> Unit) {
+class DeviceLink private constructor(
+    private val backend: Backend,
+    private val onSensitivity: (String?) -> Unit,
+    private val onRemoved: () -> Unit,
+) {
     private var listener: ListenerRegistration? = null
     private var closed = false
 
@@ -28,6 +32,8 @@ class DeviceLink private constructor(private val backend: Backend, private val o
                     snapshot?.getBoolean("active") == false
                 ) {
                     onRemoved()
+                } else if (snapshot != null) {
+                    onSensitivity(snapshot.getString("sensitivity"))
                 }
             }
         }
@@ -40,10 +46,10 @@ class DeviceLink private constructor(private val backend: Backend, private val o
 
     companion object {
         /** Null for a phone that isn't paired. */
-        fun open(context: Context, onRemoved: () -> Unit): DeviceLink? = try {
+        fun open(context: Context, onSensitivity: (String?) -> Unit, onRemoved: () -> Unit): DeviceLink? = try {
             val backend = createBackend(context)
             if (!isDeviceUser(backend.auth.currentUser?.uid)) null
-            else DeviceLink(backend, onRemoved).also { it.connect() }
+            else DeviceLink(backend, onSensitivity, onRemoved).also { it.connect() }
         } catch (e: IllegalStateException) {
             Log.w("DeviceLink", "No server is configured", e)
             null

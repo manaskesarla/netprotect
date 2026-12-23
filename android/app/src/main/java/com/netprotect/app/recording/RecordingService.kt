@@ -31,6 +31,8 @@ import androidx.lifecycle.lifecycleScope
 import com.netprotect.app.health.HealthState
 import com.netprotect.app.health.PhoneHealth
 import com.netprotect.app.live.LiveSender
+import com.netprotect.app.detect.PersonWatch
+import com.netprotect.app.detect.Sensitivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
@@ -54,6 +56,7 @@ class RecordingService : LifecycleService() {
     private var analysis: ImageAnalysis? = null
     private val frames = Executors.newSingleThreadExecutor()
     @Volatile private var live: LiveSender? = null
+    @Volatile private var people: PersonWatch? = null
     private var camera: Camera? = null
     private var recorder: SegmentRecorder? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -146,10 +149,13 @@ class RecordingService : LifecycleService() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "netprotect:recording")
             .apply { acquire() }
 
-        link = DeviceLink.open(this) {
+        people = PersonWatch.open(this)
+        link = DeviceLink.open(
+            this,
+            onSensitivity = { people?.sensitivity = Sensitivity.of(it) },
             // The owner removed this phone.
-            stop()
-        }
+            onRemoved = { stop() },
+        )
         live = LiveSender.open(this)
         disk.execute {
             store.repair()
@@ -204,19 +210,20 @@ class RecordingService : LifecycleService() {
         }
         cameras.unbindAll()
         camera = try {
-            val pictures = liveFrames()
+            val pictures = analysisFrames()
             cameras.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, next, pictures)
                 .also { analysis = pictures }
         } catch (e: IllegalArgumentException) {
             // A phone that can't do both keeps recording and goes without live view.
-            Log.w(TAG, "No live view on this camera", e)
+            Log.w(TAG, "No live view or person detection on this camera", e)
+            people?.unavailable()
             cameras.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, next)
         }
         preview = next
     }
 
-    /** The small frames live view sends. They are dropped, not queued, when the phone is busy. */
-    private fun liveFrames() = ImageAnalysis.Builder()
+    /** Small frames for live view and person detection, dropped rather than queued when busy. */
+    private fun analysisFrames() = ImageAnalysis.Builder()
         .setTargetRotation(rotation)
         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
         .setResolutionSelector(
@@ -227,7 +234,14 @@ class RecordingService : LifecycleService() {
                 .build(),
         )
         .build()
-        .apply { setAnalyzer(frames) { image -> live?.frame(image) ?: image.close() } }
+        .apply {
+            setAnalyzer(frames) { image ->
+                image.use {
+                    live?.frame(it)
+                    people?.frame(it)
+                }
+            }
+        }
 
     /** 1280x720, or 640x480 on a weak phone or one whose encoder can't manage more. */
     private fun preferredSize(): Size {
@@ -342,7 +356,13 @@ class RecordingService : LifecycleService() {
         live = null
     }
 
+    private fun stopWatchingForPeople() {
+        people?.close()
+        people = null
+    }
+
     private fun finish() {
+        stopWatchingForPeople()
         stopLive()
         stopWatchingHealth()
         link?.close()
@@ -371,6 +391,7 @@ class RecordingService : LifecycleService() {
 
     override fun onDestroy() {
         closeCamera()
+        stopWatchingForPeople()
         stopLive()
         stopWatchingHealth()
         link?.close()

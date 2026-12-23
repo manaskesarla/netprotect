@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.netprotect.app.health.HealthReport
+import com.netprotect.app.detect.Sensitivity
 import com.netprotect.app.health.HouseEvent
 import com.netprotect.app.health.alertLines
 import com.netprotect.app.health.details
@@ -37,6 +38,8 @@ data class Phone(
     val status: String?,
     val lastSeenMs: Long?,
     val health: HealthReport? = null,
+    val sensitivity: Sensitivity = Sensitivity.Normal,
+    val alertsOff: Boolean = false,
 )
 
 /** The owner's list of paired phones. */
@@ -46,6 +49,9 @@ fun PhoneList(
     events: List<HouseEvent>,
     onRename: (Phone, String) -> Unit,
     onRemove: (Phone) -> Unit,
+    onSensitivity: (Phone, Sensitivity) -> Unit,
+    onAlerts: (Phone, Boolean) -> Unit,
+    onNotAPerson: (String) -> Unit,
 ) {
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     val time = { ms: Long -> DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ms)) }
@@ -76,6 +82,19 @@ fun PhoneList(
                     phone.health?.let { health -> details(health).forEach { Text(it) } }
                     phone.lastSeenMs?.let { Text("Last seen ${moment(it)}") }
                     summary.advice.forEach { Text(it) }
+                    if (phone.role == Job.Camera.wireName) {
+                        Text("Person detection sensitivity")
+                        Row {
+                            Sensitivity.entries.forEach { option ->
+                                TextButton({ onSensitivity(phone, option) }) {
+                                    Text(if (phone.sensitivity == option) "✓ ${option.name}" else option.name)
+                                }
+                            }
+                        }
+                        TextButton({ onAlerts(phone, phone.alertsOff) }) {
+                            Text(if (phone.alertsOff) "Turn alerts on" else "Turn alerts off")
+                        }
+                    }
                 }
                 Row {
                     TextButton({ opened = if (opened == phone.id) null else phone.id }) {
@@ -92,7 +111,10 @@ fun PhoneList(
     val alerts = alertLines(events, { names[it] ?: "A removed phone" }, moment)
     if (alerts.isNotEmpty()) {
         Text("Recent alerts", style = MaterialTheme.typography.titleLarge)
-        alerts.take(5).forEach { Text(it) }
+        alerts.take(5).forEach { alert ->
+            Text(alert.text)
+            alert.personEventId?.let { id -> TextButton({ onNotAPerson(id) }) { Text("Not a person") } }
+        }
     }
 
     renaming?.let { phone ->

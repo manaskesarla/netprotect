@@ -76,15 +76,13 @@ class LiveSender private constructor(private val context: Context, private val b
         }
     }
 
-    /** Called for every camera frame, on the camera's thread. */
+    /** Called for every camera frame, on the camera's thread. The caller closes the image. */
     fun frame(image: ImageProxy) {
-        image.use {
-            synchronized(lock) {
-                if (sources.isEmpty()) return
-                val frame = VideoFrame(image.toI420(), image.imageInfo.rotationDegrees, image.imageInfo.timestamp)
-                sources.forEach { source -> source.capturerObserver.onFrameCaptured(frame) }
-                frame.release()
-            }
+        synchronized(lock) {
+            if (sources.isEmpty()) return
+            val frame = VideoFrame(image.toI420(), image.imageInfo.rotationDegrees, image.imageInfo.timestamp)
+            sources.forEach { source -> source.capturerObserver.onFrameCaptured(frame) }
+            frame.release()
         }
     }
 

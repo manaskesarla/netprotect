@@ -163,7 +163,7 @@ class HealthTest {
                 "t500000: c battery was at 19%.",
                 "t100000: a went offline. Back at t200000.",
             ),
-            alertLines(events, name, time),
+            alertLines(events, name, time).map { it.text },
         )
     }
 }

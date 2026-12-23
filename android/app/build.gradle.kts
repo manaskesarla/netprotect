@@ -22,6 +22,12 @@ android {
         buildConfigField("String", "EMULATOR_HOST", "\"${providers.gradleProperty("emulatorHost").getOrElse("10.0.2.2")}\"")
     }
 
+    // The model is read straight from the app package.
+    androidResources { noCompress += "tflite" }
+
+    // The instrumented tests use the sample videos.
+    sourceSets.getByName("androidTest").assets.directories.add("../../sample-data/videos")
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -85,6 +91,8 @@ dependencies {
     implementation(libs.camera.view)
     implementation(libs.zxing.core)
     implementation(libs.webrtc)
+    implementation(libs.litert)
+    implementation(libs.firebase.messaging)
     implementation(libs.lifecycle.service)
     implementation(libs.room.runtime)
     ksp(libs.room.compiler)

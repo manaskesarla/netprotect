@@ -24,8 +24,10 @@ Every step reads and writes these formats. Keeping them stable is what allows st
 | `households/{householdId}` | `version`, `name`, `ownerId`, `createdAt`, `deleting` |
 | `households/{householdId}/members/{userId}` | `version`, `role`, `joinedAt` |
 | `users/{userId}` | `version`, `householdId` |
-| `households/{householdId}/devices/{deviceId}` | The device format below, plus `active` |
+| `households/{householdId}/devices/{deviceId}` | The device format below, plus `active`, `health`, and the owner's `sensitivity` (`low`, `normal`, `high`) and `alertsOff` |
 | `households/{householdId}/sessions/{sessionId}` | A live view: see below |
+| `households/{householdId}/notifications/{eventId}` | Person alerts already sent. Server only. |
+| `users/{userId}/tokens/{token}` | Where to push this user's alerts |
 | `pairingCodes/{householdId}` | Hashed codes, expiry and use. Server only. |
 | `pairingAttempts/{hashed address}` | Count of wrong codes. Server only. |
 
@@ -71,6 +73,7 @@ A paired phone signs in as `device_{deviceId}`, with `householdId` and `deviceId
 - A paired phone sends a report every minute, and at once (but at least 10 seconds apart) when charging, recording or the health state changes. Only the latest is kept, as `health` on the device record.
 - `batteryPercent` and `batteryTemperature` are `null` when the phone can't read them.
 - `healthState`: `unknown`, `normal`, `warm`, `hot` or `too_hot`
+- `detection` (optional): `off`, `on` or `paused`
 
 ## House plan
 
@@ -133,6 +136,8 @@ A vibration phone sets `openingId` to the door or window it is attached to. Its 
 - `type`: `person`, `knock`, `opened`, `forced_entry`, `tamper`, `overheat`, `offline` or `low_battery`
 - `endedAt` is `null` while the event is still going on, such as a phone that is still offline.
 - A `low_battery` event may also carry `batteryPercent`.
+- A `person` event is written by the camera phone, which chooses its ID, so resending can't duplicate it. It has `endedAt: null` until the person has gone. The owner may add `notAPerson: true`.
+- The other types above are written by the server.
 - `clipId` is `null` when there is no video.
 
 ## Clip

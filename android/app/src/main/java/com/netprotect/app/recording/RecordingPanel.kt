@@ -45,6 +45,8 @@ import com.netprotect.app.health.PhoneHealth
 import com.netprotect.app.health.RESTART_BELOW_C
 import com.netprotect.app.health.mayRestart
 import com.netprotect.app.live.LiveSender
+import com.netprotect.app.detect.Detection
+import com.netprotect.app.detect.PersonWatch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -202,6 +204,9 @@ private fun Recording(status: RecordingStatus) {
         Text("Starting the camera…", style = MaterialTheme.typography.headlineMedium)
     }
     Text("You can turn the screen off. Recording carries on.", textAlign = TextAlign.Center)
+    val detection by PersonWatch.current.collectAsState()
+    if (detection == Detection.On) Text("Watching for people.")
+    if (detection == Detection.Paused) Text("Person detection is paused.", color = MaterialTheme.colorScheme.error)
     val watching by LiveSender.watching.collectAsState()
     if (watching > 0) Text("Someone is watching live.")
     Button({ RecordingRequests.confirmStop = true }, Modifier.fillMaxWidth()) { Text("Stop") }

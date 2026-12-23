@@ -13,6 +13,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import com.netprotect.app.alerts.AlertRequests
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -30,6 +32,10 @@ enum class Screen { Start, Camera, Viewer, House, Live }
 @Composable
 fun NetProtectApp(startAt: Screen = Screen.Start) {
     var screen by rememberSaveable { mutableStateOf(startAt) }
+    // A tapped alert opens the viewer, unless this phone is busy being a camera.
+    LaunchedEffect(AlertRequests.eventId) {
+        if (AlertRequests.eventId != null && screen != Screen.Camera) screen = Screen.Viewer
+    }
     BackHandler(enabled = screen != Screen.Start) {
         screen = if (screen == Screen.House || screen == Screen.Live) Screen.Viewer else Screen.Start
     }
