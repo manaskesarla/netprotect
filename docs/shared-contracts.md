@@ -26,7 +26,7 @@ Every step reads and writes these formats. Keeping them stable is what allows st
 | `users/{userId}` | `version`, `householdId` |
 | `households/{householdId}/devices/{deviceId}` | The device format below, plus `active`, `health`, and the owner's `sensitivity` (`low`, `normal`, `high`) and `alertsOff` |
 | `households/{householdId}/sessions/{sessionId}` | A live view: see below |
-| `households/{householdId}/private/house` | `version`, `plan` (the house plan as JSON text), `ready`, `updatedAt` (ms). Owner only. |
+| `households/{householdId}/private/house` | `version`, `plan` (the house plan as JSON text), `ready`, `updatedAt` (ms), and `placements` (a JSON text list of [device placements](#device-placement), once cameras are placed). Owner only. |
 | `households/{householdId}/clips/{clipId}` | The clip format below, plus `eventId`, `sizeBytes`, `thumbBytes` |
 | `households/{householdId}/usage/{YYYY-MM-DD}` | Bytes uploaded that day (UTC) |
 | Storage: `households/{householdId}/clips/{clipId}.mp4` and `.jpg` | The video and its picture |
@@ -78,6 +78,7 @@ A paired phone signs in as `device_{deviceId}`, with `householdId` and `deviceId
 - `batteryPercent` and `batteryTemperature` are `null` when the phone can't read them.
 - `healthState`: `unknown`, `normal`, `warm`, `hot` or `too_hot`
 - `detection` (optional): `off`, `on` or `paused`
+- `horizontalFov` and `verticalFov` (optional): the camera's estimated angles of view in degrees, sent once the phone has recorded
 
 ## House plan
 
@@ -120,6 +121,8 @@ Walls are the edges of each room, except where there is an opening. `openSeconds
   "openingId": null
 }
 ```
+
+`yaw` is in degrees from the plan's +x axis towards +y. `pitch` is negative when the camera looks down.
 
 A vibration phone sets `openingId` to the door or window it is attached to. Its camera fields are ignored.
 

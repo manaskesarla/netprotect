@@ -38,7 +38,10 @@ import androidx.webkit.WebViewFeature
 import com.netprotect.app.account.AccountState
 import com.netprotect.app.account.AccountViewModel
 import com.netprotect.app.createBackend
+import com.netprotect.app.pairing.Job
+import com.netprotect.app.pairing.Phone
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -49,6 +52,14 @@ private const val ORIGIN = "https://appassets.androidplatform.net"
 /** Address of the 3D page. The host is reserved by Android and served from the app's own files. */
 const val HOUSE_URL = "$ORIGIN/assets/house/index.html"
 
+/** The camera phones the page may place, with their angles of view if they have reported them. */
+private fun cameraList(phones: List<Phone>) = JSONArray(
+    phones.filter { it.role == Job.Camera.wireName }.map {
+        JSONObject().put("id", it.id).put("name", it.name)
+            .putOpt("horizontalFov", it.health?.horizontalFov).putOpt("verticalFov", it.health?.verticalFov)
+    },
+)
+
 /** The house builder, for a signed-in member of a household. */
 @Composable
 fun HouseScreen(modifier: Modifier = Modifier, account: AccountViewModel = viewModel()) {
@@ -58,13 +69,13 @@ fun HouseScreen(modifier: Modifier = Modifier, account: AccountViewModel = viewM
     } else if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
         Text("Update Android System WebView to use the house plan.", modifier, textAlign = TextAlign.Center)
     } else {
-        HousePage(home.householdId, modifier)
+        HousePage(home.householdId, { cameraList(account.phones) }, modifier)
     }
 }
 
 @SuppressLint("SetJavaScriptEnabled", "RequiresFeature")
 @Composable
-private fun HousePage(householdId: String, modifier: Modifier) {
+private fun HousePage(householdId: String, cameras: () -> JSONArray, modifier: Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val plans = remember(householdId) {
@@ -140,13 +151,15 @@ private fun HousePage(householdId: String, modifier: Modifier) {
                                         val saved = plans.load()
                                         val answer = JSONObject().put("type", "load").put("householdId", householdId)
                                             .put("plan", saved?.plan ?: JSONObject.NULL)
+                                            .put("placements", saved?.placements ?: JSONObject.NULL)
+                                            .put("cameras", cameras())
                                         reply.postMessage(answer.toString())
                                     } catch (e: IOException) {
                                         Log.w(TAG, "No plan to show", e)
                                         failed = "Connect to the internet to load your house."
                                     }
                                 }
-                                is PageMessage.Save -> plans.save(request.plan, request.ready)
+                                is PageMessage.Save -> plans.save(request.plan, request.ready, request.placements)
                                 is PageMessage.Export -> {
                                     exporting = request.plan
                                     create.launch("house.json")

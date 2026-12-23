@@ -4,6 +4,7 @@ import {
   slideOpening, snapCorner, type Furniture,
 } from './edit';
 import { bounds, distance, edges, inside, interiorPoint, project, snap, tidy, toPlan, toScreen, zoomAt, type Point, type View } from './geometry';
+import type { CameraLayer } from './cameraLayer';
 import type { Plan } from './plan';
 
 export type Tool = 'select' | 'room' | 'door' | 'window' | 'furniture';
@@ -33,6 +34,9 @@ export class Editor {
   tool: Tool = 'select';
   furniture: Furniture = 'wardrobe';
   selection: Selection = null;
+  /** Set while the camera map is shown. Rooms can't be changed then. */
+  cameras: CameraLayer | null = null;
+  private holding: ReturnType<CameraLayer['press']> = null;
   /** Things with mistakes, drawn in red. */
   bad = new Set<string>();
 
@@ -72,6 +76,8 @@ export class Editor {
     if (this.pointers.size === 2) {
       // A second finger means pan and zoom, not drawing.
       this.drag = null;
+      this.holding?.release(false, [0, 0]);
+      this.holding = null;
       this.preview = this.drawing = null;
       this.pinch = this.fingers();
       return;
@@ -82,7 +88,10 @@ export class Editor {
     const p = toPlan(this.view, at.x, at.y);
     const plan = this.editing.plan();
 
-    if (this.tool === 'room') {
+    if (this.cameras) {
+      this.holding = this.cameras.press(p, this.view, HANDLE_PX / this.view.scale);
+      this.drag = { kind: 'pan', view: this.view };
+    } else if (this.tool === 'room') {
       this.drag = { kind: 'draw', from: snapCorner(plan, p) };
     } else if (this.tool === 'select') {
       this.drag = this.grab(plan, p);
@@ -153,7 +162,9 @@ export class Editor {
     const p = toPlan(this.view, at.x, at.y);
     const metres: Point = [dx / this.view.scale, dy / this.view.scale];
 
-    if (drag.kind === 'pan') {
+    if (this.holding) {
+      this.holding.move(p);
+    } else if (drag.kind === 'pan') {
       this.view = { ...drag.view, offsetX: drag.view.offsetX + dx, offsetY: drag.view.offsetY + dy };
     } else if (drag.kind === 'draw') {
       const to = snapCorner(this.editing.plan(), p);
@@ -189,7 +200,12 @@ export class Editor {
     const at = this.local(e);
     const p = toPlan(this.view, at.x, at.y);
     const plan = this.editing.plan();
-    if (drag.kind === 'draw') {
+    if (this.cameras) {
+      const holding = this.holding;
+      this.holding = null;
+      if (holding) holding.release(this.moved, p);
+      else if (!this.moved) this.cameras.tap(p);
+    } else if (drag.kind === 'draw') {
       const size = drawing && bounds(drawing);
       if (size && size.maxX - size.minX >= 0.2 && size.maxY - size.minY >= 0.2) {
         const added = addRoom(plan, drawing);
@@ -275,6 +291,12 @@ export class Editor {
 
     for (const room of plan.rooms) {
       path(room.polygon);
+      if (this.cameras) {
+        c.lineWidth = 4;
+        c.strokeStyle = '#c9d6e8';
+        c.stroke();
+        continue;
+      }
       c.fillStyle = this.bad.has(room.id) ? 'rgba(255,90,90,0.18)' : picked(room.id) ? 'rgba(61,139,253,0.3)' : 'rgba(61,139,253,0.12)';
       c.fill();
       c.lineWidth = 4;
@@ -295,9 +317,11 @@ export class Editor {
       c.moveTo(...toScreen(view, opening.from));
       c.lineTo(...toScreen(view, opening.to));
       c.lineWidth = picked(opening.id) ? 11 : 7;
-      c.strokeStyle = this.bad.has(opening.id) ? '#ff5a5a' : opening.type === 'door' ? '#e9a23b' : '#4fd1c5';
+      const closed = this.cameras && !this.cameras.doorsOpen;
+      c.strokeStyle = this.bad.has(opening.id) ? '#ff5a5a' : opening.type === 'door' ? (closed ? '#8a5a12' : '#e9a23b') : '#4fd1c5';
       c.stroke();
     }
+    if (this.cameras) return this.cameras.draw(c, view, text);
     for (const room of plan.rooms) {
       const at = interiorPoint(room.polygon);
       text(room.name, at, '#fff', 14);

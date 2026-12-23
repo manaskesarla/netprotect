@@ -1,4 +1,6 @@
 import example from '../../sample-data/houses/two-room.json';
+import examplePlacements from '../../sample-data/placements/two-room-good.json';
+import { CameraLayer } from './cameraLayer';
 import {
   boxOf, changeFurniture, deleteFurniture, deleteOpening, deleteRoom, duplicateRoom, FURNITURE, isRectangle, kindOf,
   removeCorner, renameRoom, resizeRoom, setOpeningType, setOpeningWidth, setOpenSeconds, type Furniture,
@@ -6,7 +8,8 @@ import {
 import { Editor, type Tool } from './editor';
 import { bounds, distance } from './geometry';
 import { History } from './history';
-import { createHost } from './host';
+import { createHost, type Loaded } from './host';
+import { inHouse, newPlacement, parsePlacements, tidyPlacement, type Camera, type Placement } from './placement';
 import { emptyPlan, parsePlan, type Plan } from './plan';
 import { findProblems, isReady } from './problems';
 import { View3d } from './view3d';
@@ -15,23 +18,28 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 
 async function start() {
   const host = createHost();
-  let loaded: Plan;
+  let loaded: Loaded;
   let broken = '';
   try {
     loaded = await host.load();
   } catch (error) {
-    loaded = emptyPlan();
+    loaded = { plan: emptyPlan(), placements: [], cameras: null };
     broken = `The saved plan couldn't be opened. ${(error as Error).message}`;
   }
-  const history = new History<Plan>(loaded);
-  const plan = () => history.current;
+  // Rooms and camera positions are undone together.
+  const history = new History({ plan: loaded.plan, placements: loaded.placements });
+  const plan = () => history.current.plan;
+  const placements = () => history.current.placements;
+  /** In a browser there are no real phones, so they are numbered. */
+  const cameras = (): Camera[] =>
+    loaded.cameras ?? placements().map((p) => ({ id: p.deviceId, name: `Camera ${p.deviceId.split('_').pop()}` }));
 
   const say = (message: string) => ($('message').textContent = message);
 
   const editor = new Editor($<HTMLCanvasElement>('plan'), {
     plan,
     commit(next) {
-      if (history.push(next)) save();
+      if (history.push({ plan: next, placements: placements() })) save();
       say('');
       refresh();
     },
@@ -45,7 +53,7 @@ async function start() {
 
   /** Saved after every finished action, so closing the app loses nothing but the one in hand. */
   function save() {
-    host.save(plan(), isReady(plan()));
+    host.save(plan(), isReady(plan()), placements());
   }
 
   function refresh() {
@@ -64,10 +72,21 @@ async function start() {
     $<HTMLButtonElement>('redo').disabled = !history.canRedo;
   }
 
-  function change(next: Plan) {
-    if (history.push(next)) save();
+  function change(next: Plan, placed: Placement[] = placements()) {
+    if (history.push({ plan: next, placements: placed })) save();
     refresh();
+    if (editor.cameras) camera.refresh();
   }
+
+  const camera = new CameraLayer({
+    plan,
+    placements,
+    cameras,
+    commit: (next) => change(plan(), next),
+    changed: () => showCameras(),
+    redraw: () => editor.draw(),
+    say,
+  });
 
   function showProblems() {
     const problems = findProblems(plan());
@@ -191,6 +210,118 @@ async function start() {
     }
   }
 
+  /** The panel under the camera map. It is redrawn after each calculation, so not while typing. */
+  function showCameras() {
+    const panel = $('cameraPanel');
+    if (!editor.cameras || panel.contains(document.activeElement)) return;
+    panel.replaceChildren();
+    const show = $<HTMLSelectElement>('layer');
+    const placed = camera.placements();
+    show.replaceChildren(new Option('All cameras', ''), ...placed.map((p) => new Option(`Only ${camera.name(p.deviceId)}`, p.deviceId)));
+    show.value = camera.only ? (camera.selected ?? '') : '';
+    $('doors').textContent = camera.doorsOpen ? 'Doors: open' : 'Doors: closed';
+
+    const percent = camera.coverage?.percent;
+    const summary = document.createElement('div');
+    summary.id = 'covered';
+    summary.textContent = !placed.length
+      ? 'Place a phone to see what it covers.'
+      : `${percent ?? 0}% of the open floor is seen. Lines: seen. Crosses: seen twice. Dots: not seen. This is an estimate.`;
+    panel.append(summary);
+
+    const unplaced = cameras().filter((c) => !placements().some((p) => p.deviceId === c.id));
+    const add = (c: Camera) => () => {
+      camera.selected = c.id;
+      change(plan(), [...placements(), newPlacement(plan(), c)]);
+    };
+    const places = unplaced.map((c) => button(`Place ${c.name}`, add(c)));
+    if (!loaded.cameras && placed.length < 5) {
+      let n = 1;
+      while (placements().some((p) => p.deviceId === `dev_${n}`)) n++;
+      places.push(button('Add camera', add({ id: `dev_${n}`, name: `Camera ${n}` })));
+    } else if (loaded.cameras && !loaded.cameras.length) {
+      panel.append('Pair a camera phone first.');
+    }
+    if (places.length) panel.append(row(...places));
+
+    const chosen = placed.find((p) => p.deviceId === camera.selected);
+    if (chosen) {
+      const set = (key: 'height' | 'yaw' | 'pitch' | 'horizontalFov' | 'verticalFov' | 'rangeMetres') => (v: number) =>
+        change(plan(), placements().map((p) => (p.deviceId === chosen.deviceId ? tidyPlacement({ ...p, [key]: v }) : p)));
+      const number = (name: string, key: Parameters<typeof set>[0], step: number) => {
+        const label = field(name, chosen[key], (v) => set(key)(Number(v)), step);
+        const input = label.querySelector('input')!;
+        // Tilt is negative when the camera looks down.
+        if (key === 'pitch') input.onchange = () => set(key)(Number(input.value) || 0);
+        return label;
+      };
+      const title = document.createElement('b');
+      title.textContent = camera.name(chosen.deviceId) + (inHouse(plan(), chosen.position) ? '' : ' is outside the house: drag it back in.');
+      const mark = (side: 'side' | 'bottom', name: string, words: string) =>
+        button(name, () => {
+          camera.marking = side;
+          say(words);
+        });
+      panel.append(
+        row(title),
+        row(number('Height (m)', 'height', 0.1), number('Direction (°)', 'yaw', 5), number('Tilt (°)', 'pitch', 5)),
+        row(number('View across (°)', 'horizontalFov', 1), number('View up-down (°)', 'verticalFov', 1), number('Range (m)', 'rangeMetres', 0.5)),
+        row(
+          mark('side', 'Mark side edge', 'Tap where the left or right edge of the camera picture meets the floor.'),
+          mark('bottom', 'Mark bottom edge', 'Tap where the bottom edge of the camera picture meets the floor.'),
+          button('Remove', () => change(plan(), placements().filter((p) => p.deviceId !== chosen.deviceId))),
+        ),
+      );
+    }
+    const why = camera.why();
+    if (why.length) {
+      const list = document.createElement('div');
+      list.id = 'why';
+      list.append(...why.map((line) => Object.assign(document.createElement('div'), { textContent: line })));
+      panel.prepend(list);
+    }
+  }
+
+  /** Switches between drawing the house and looking at what the cameras see. */
+  function cameraMode(on: boolean) {
+    editor.cameras = on ? camera : null;
+    editor.tool = 'select';
+    editor.selection = null;
+    camera.marking = null;
+    camera.tapped = null;
+    $('tools2d').hidden = on;
+    $('toolsCameras').hidden = !on;
+    $('properties').hidden = on;
+    $('problems').hidden = on;
+    $('cameraPanel').hidden = !on;
+    document.querySelector('footer')!.classList.toggle('map', on);
+    say('');
+    refresh();
+    editor.fit();
+    if (on) {
+      showCameras();
+      camera.refresh();
+    }
+  }
+  $('cameras').onclick = () => {
+    if (!plan().rooms.length) return say('Draw a room first.');
+    cameraMode(true);
+  };
+  $('leaveCameras').onclick = () => cameraMode(false);
+  $('doors').onclick = () => {
+    camera.doorsOpen = !camera.doorsOpen;
+    camera.refresh();
+    showCameras();
+  };
+  $<HTMLSelectElement>('layer').onchange = (e) => {
+    const id = (e.target as HTMLSelectElement).value;
+    camera.only = id !== '';
+    if (id) camera.selected = id;
+    (e.target as HTMLSelectElement).blur();
+    camera.refresh();
+    showCameras();
+  };
+
   // The toolbar.
   for (const tool of document.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
     tool.onclick = () => {
@@ -209,28 +340,35 @@ async function start() {
     editor.selection = null;
     save();
     refresh();
+    if (editor.cameras) {
+      showCameras();
+      camera.refresh();
+    }
   };
-  $('undo').onclick = step(() => history.undo());
-  $('redo').onclick = step(() => history.redo());
+  $('undo').onclick = $('undoCameras').onclick = step(() => history.undo());
+  $('redo').onclick = $('redoCameras').onclick = step(() => history.redo());
 
   // The 3D view is made when first asked for, so a phone without 3D can still draw.
   let view3d: View3d | null = null;
   const show = (three: boolean) => {
-    $('tools2d').hidden = three;
+    const map = editor.cameras !== null;
+    $('tools2d').hidden = three || map;
+    $('toolsCameras').hidden = three || !map;
+    $('cameraPanel').hidden = three || !map;
     $('tools3d').hidden = !three;
     $('plan').hidden = three;
     $('house').hidden = !three;
-    $('properties').hidden = three;
-    $('problems').hidden = three;
+    $('properties').hidden = three || map;
+    $('problems').hidden = three || map;
     say('');
     if (!three) editor.draw();
   };
-  $('show3d').onclick = () => {
+  $('show3d').onclick = $('show3dCameras').onclick = () => {
     if (!plan().rooms.length) return say('Draw a room first.');
     show(true);
     try {
       view3d ??= new View3d($('house'), (id) => say(plan().rooms.find((r) => r.id === id)?.name ?? ''));
-      view3d.show(plan());
+      view3d.show(plan(), editor.cameras ? camera.placements() : [], editor.cameras ? camera.coverage : null);
       if (!isReady(plan())) say('This plan still has things to fix.');
     } catch (error) {
       show(false);
@@ -267,12 +405,17 @@ async function start() {
     $('no').onclick = () => open('confirmBox', false);
   }
   /** Opening another house can still be undone. */
-  function replace(next: Plan) {
+  function replace(next: Plan, placed: Placement[] = []) {
     editor.selection = null;
-    change({ ...next, householdId: plan().householdId });
+    camera.selected = null;
+    change({ ...next, householdId: plan().householdId }, placed);
     editor.fit();
   }
-  const useExample = () => confirmReplace('Replace your house with the example?', () => replace(parsePlan(JSON.stringify(example))));
+  // In a browser the example comes with cameras. In the app only real phones can be placed.
+  const sampleCameras = () =>
+    loaded.cameras ? [] : parsePlacements(JSON.stringify(examplePlacements.filter((p) => p.openingId === null)));
+  const useExample = () =>
+    confirmReplace('Replace your house with the example?', () => replace(parsePlan(JSON.stringify(example)), sampleCameras()));
   $('new').onclick = () => confirmReplace('Delete this house and start again?', () => replace(emptyPlan()));
   $('example').onclick = useExample;
   $('helpExample').onclick = () => {

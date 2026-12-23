@@ -76,6 +76,16 @@
         "on",
         "paused"
       ]
+    },
+    "horizontalFov": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 180
+    },
+    "verticalFov": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 180
     }
   }
 }

@@ -128,8 +128,10 @@ Live camera status, burglar routes or automatic phone placement.
 
 ## Done when
 
-- [ ] All worked examples pass.
-- [ ] Cameras never see through walls.
+- [x] All worked examples pass.
+- [x] Cameras never see through walls.
 - [ ] Moving a phone updates the map within one second.
-- [ ] A tapped square explains why it is hidden.
+- [x] A tapped square explains why it is hidden.
 - [ ] A real room comparison is recorded.
+
+See [the results](../results/coverage.md).

@@ -18,6 +18,9 @@ data class HealthReport(
     val state: HealthState,
     val stoppedForHeat: Boolean,
     val detectionPaused: Boolean = false,
+    /** The camera's angles of view in degrees, once the phone has recorded. */
+    val horizontalFov: Double? = null,
+    val verticalFov: Double? = null,
 )
 
 data class PhoneSummary(val headline: String, val problem: Boolean, val advice: List<String> = emptyList())

@@ -110,10 +110,12 @@ service cloud.firestore {
 
         allow read, delete: if isOwner();
         allow create, update: if isOwner()
-          && request.resource.data.keys().hasOnly(['version', 'plan', 'ready', 'updatedAt'])
+          && request.resource.data.keys().hasOnly(['version', 'plan', 'ready', 'updatedAt', 'placements'])
           && request.resource.data.version == 1 && request.resource.data.ready is bool
           && request.resource.data.updatedAt is int
-          && request.resource.data.plan is string && request.resource.data.plan.size() <= 200000;
+          && request.resource.data.plan is string && request.resource.data.plan.size() <= 200000
+          && request.resource.data.get('placements', '') is string
+          && request.resource.data.get('placements', '').size() <= 50000;
       }
 
       // A cloud clip. Its camera announces it; only server functions change or delete it.
@@ -156,7 +158,8 @@ service cloud.firestore {
             && request.resource.data.lastSeenAt == request.time
             && request.resource.data.get('health', {}) is map
             && request.resource.data.get('health', {}).keys().hasOnly(['version', 'deviceId', 'at', 'batteryPercent',
-              'charging', 'batteryTemperature', 'freeStorageGb', 'recording', 'healthState', 'stoppedForHeat', 'detection'])
+              'charging', 'batteryTemperature', 'freeStorageGb', 'recording', 'healthState', 'stoppedForHeat', 'detection',
+              'horizontalFov', 'verticalFov'])
             && request.resource.data.status in ['online', 'overheated']);
       }
     }

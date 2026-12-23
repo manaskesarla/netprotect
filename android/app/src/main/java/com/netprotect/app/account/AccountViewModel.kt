@@ -264,6 +264,8 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
             state = HealthState.of(it["healthState"] as? String),
             stoppedForHeat = it["stoppedForHeat"] == true,
             detectionPaused = it["detection"] == "paused",
+            horizontalFov = (it["horizontalFov"] as? Number)?.toDouble(),
+            verticalFov = (it["verticalFov"] as? Number)?.toDouble(),
         )
     }
 

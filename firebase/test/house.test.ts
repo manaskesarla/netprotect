@@ -53,6 +53,9 @@ describe('house plan', () => {
     await assertFails(setDoc(mine, { ...plan, extra: 1 }));
     await assertFails(setDoc(mine, { ...plan, plan: 'x'.repeat(200_001) }));
     await assertFails(setDoc(mine, { ...plan, updatedAt: 'now' }));
+    await assertSucceeds(setDoc(mine, { ...plan, placements: '[]' }));
+    await assertFails(setDoc(mine, { ...plan, placements: 'x'.repeat(50_001) }));
+    await assertFails(setDoc(mine, { ...plan, placements: 1 }));
     await assertFails(setDoc(doc(env.authenticatedContext('alice').firestore(), `${HOME}/private/other`), plan));
   });
 });

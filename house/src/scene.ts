@@ -1,9 +1,11 @@
 /** Builds the 3D house without a renderer, so it can be tested without a screen. */
 import {
-  BoxGeometry, CanvasTexture, Color, DirectionalLight, DoubleSide, ExtrudeGeometry, HemisphereLight, Mesh,
+  BoxGeometry, CanvasTexture, Color, ConeGeometry, MeshBasicMaterial, PlaneGeometry, DirectionalLight, DoubleSide, ExtrudeGeometry, HemisphereLight, Mesh,
   MeshStandardMaterial, Scene, Shape, ShapeGeometry, Sprite, SpriteMaterial, Vector2,
 } from 'three';
+import { CELL, type Coverage } from './coverage';
 import { kindOf } from './edit';
+import { radians, type Placement } from './placement';
 import { bounds, interiorPoint, type Point } from './geometry';
 import type { Plan } from './plan';
 import { pieces, WALL_THICKNESS, type Piece } from './walls';
@@ -95,6 +97,35 @@ export function buildHouse(plan: Plan, { labels = true } = {}): House {
   const points = plan.rooms.flatMap((r) => r.polygon);
   const { minX, minY, maxX, maxY } = points.length ? bounds(points) : { minX: 0, minY: 0, maxX: 4, maxY: 4 };
   return { scene, floors, walls, centre: [(minX + maxX) / 2, (minY + maxY) / 2], size: Math.max(maxX - minX, maxY - minY, 3) };
+}
+
+/** The squares each camera sees, and the phones pointing the way they were aimed. */
+export function addCoverage(house: House, coverage: Coverage | null, placements: Placement[]) {
+  coverage?.cells.forEach((cell, i) => {
+    if (cell.blocked || !coverage.seenBy[i]) return;
+    const tile = new Mesh(
+      new PlaneGeometry(CELL * 0.9, CELL * 0.9),
+      new MeshBasicMaterial({ color: coverage.seenBy[i] > 1 ? 0x3d8bfd : 0x50c878, side: DoubleSide }),
+    );
+    tile.rotation.x = Math.PI / 2;
+    tile.position.set(cell.centre[0], 0.01, cell.centre[1]);
+    tile.userData = { covered: true };
+    house.scene.add(tile);
+  });
+  for (const p of placements) {
+    const phone = new Mesh(new ConeGeometry(0.12, 0.35, 12), new MeshStandardMaterial({ color: 0xffd166 }));
+    phone.position.set(p.position[0], p.height, p.position[1]);
+    // A cone points up: tip it over to the camera's yaw and pitch.
+    const [yaw, pitch] = [radians(p.yaw), radians(p.pitch)];
+    phone.lookAt(
+      p.position[0] + Math.cos(yaw) * Math.cos(pitch),
+      p.height + Math.sin(pitch),
+      p.position[1] + Math.sin(yaw) * Math.cos(pitch),
+    );
+    phone.rotateX(Math.PI / 2);
+    phone.userData = { deviceId: p.deviceId };
+    house.scene.add(phone);
+  }
 }
 
 export function highlight(house: House, roomId: string | null) {

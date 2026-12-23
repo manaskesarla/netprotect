@@ -46,11 +46,13 @@ describe('files', () => {
   });
 
   it('accepts only the app message it expects', () => {
-    const saved = readLoadMessage(JSON.stringify({ type: 'load', householdId: 'home_ab', plan: serialize(home()) }));
-    expect(saved.plan.householdId).toBe('home_ab');
-    expect(readLoadMessage('{"type":"load","householdId":"home_ab","plan":null}').plan.rooms).toEqual([]);
-    for (const bad of ['{"type":"run"}', '{"type":"load","householdId":"x","plan":null}', '{"type":"load","householdId":"home_a","plan":1}']) {
-      expect(() => readLoadMessage(bad)).toThrow();
+    const message = { type: 'load', householdId: 'home_ab', plan: serialize(home()), placements: null, cameras: [] };
+    const read = (change: object) => readLoadMessage(JSON.stringify({ ...message, ...change }));
+    expect(read({}).plan.householdId).toBe('home_ab');
+    expect(read({ plan: null }).plan.rooms).toEqual([]);
+    expect(read({ cameras: [{ id: 'dev_1', name: 'Hall', horizontalFov: 60 }] }).cameras).toHaveLength(1);
+    for (const bad of [{ type: 'run' }, { householdId: 'x' }, { plan: 1 }, { placements: '[{}]' }, { cameras: [{ id: 'x' }] }]) {
+      expect(() => read(bad)).toThrow();
     }
   });
 });

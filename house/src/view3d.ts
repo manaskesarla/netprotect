@@ -2,8 +2,10 @@
 import { PerspectiveCamera, Raycaster, Vector2, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { centre } from './geometry';
+import type { Coverage } from './coverage';
+import type { Placement } from './placement';
 import type { Plan } from './plan';
-import { buildHouse, disposeHouse, fadeWalls, highlight, type House } from './scene';
+import { addCoverage, buildHouse, disposeHouse, fadeWalls, highlight, type House } from './scene';
 
 export class View3d {
   private readonly renderer = new WebGLRenderer({ antialias: true });
@@ -27,11 +29,12 @@ export class View3d {
     });
   }
 
-  show(plan: Plan) {
+  show(plan: Plan, placements: Placement[] = [], coverage: Coverage | null = null) {
     if (this.house) disposeHouse(this.house);
     this.plan = plan;
     this.chosen = null;
     this.house = buildHouse(plan);
+    addCoverage(this.house, coverage, placements);
     this.resize();
     this.reset();
   }

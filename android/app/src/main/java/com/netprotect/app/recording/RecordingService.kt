@@ -206,7 +206,11 @@ class RecordingService : LifecycleService() {
                 val size = request.resolution
                 val created = SegmentRecorder(store.folder, size.width, size.height, video, listener)
                 recorder = created
-                request.setTransformationInfoListener(executor) { created.rotationDegrees = it.rotationDegrees }
+                request.setTransformationInfoListener(executor) {
+                    created.rotationDegrees = it.rotationDegrees
+                    // For the coverage map. The sensor lies on its side when the phone is upright.
+                    ViewAngleStore(this).angles = backCameraAngles(this, portrait = it.rotationDegrees % 180 != 0)
+                }
                 // The camera may still be writing until it says it is done.
                 request.provideSurface(created.surface, executor) { created.surface.release() }
             } catch (e: Exception) {

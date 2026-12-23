@@ -47,7 +47,9 @@ schema("health-report", obj(
     charging={"type": "boolean"}, batteryTemperature=nullable(number),
     freeStorageGb={"type": "number", "minimum": 0}, recording={"type": "boolean"},
     healthState={"enum": ["unknown", "normal", "warm", "hot", "too_hot"]}, stoppedForHeat={"type": "boolean"},
-    detection={"enum": ["off", "on", "paused"]}))
+    detection={"enum": ["off", "on", "paused"]},
+    horizontalFov={"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 180},
+    verticalFov={"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 180}))
 schema("house-plan", obj(
     None, version=version, householdId=ident("home"), wallHeight=positive,
     rooms={"type": "array", "minItems": 1, "items": obj(None, id=text, name=text, polygon=polygon)},

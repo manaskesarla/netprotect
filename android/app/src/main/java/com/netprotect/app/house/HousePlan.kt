@@ -6,6 +6,7 @@ import android.util.Log
 import com.netprotect.app.Backend
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
@@ -13,24 +14,28 @@ import java.io.IOException
 
 private const val TAG = "HousePlan"
 private const val MAX_CHARACTERS = 200_000
+private const val MAX_PLACEMENT_CHARACTERS = 50_000
 private const val CLOUD_WAIT_MS = 6_000L
 
 /** What the 3D page may ask the app to do. */
 sealed interface PageMessage {
     data object Ready : PageMessage
-    data class Save(val plan: String, val ready: Boolean) : PageMessage
+    data class Save(val plan: String, val ready: Boolean, val placements: String) : PageMessage
     data class Export(val plan: String) : PageMessage
 }
 
 /** Null for anything that isn't exactly an expected message about this household. */
 fun pageMessage(data: String?, householdId: String): PageMessage? {
-    if (data == null || data.length > 2 * MAX_CHARACTERS) return null
+    if (data == null || data.length > 2 * (MAX_CHARACTERS + MAX_PLACEMENT_CHARACTERS)) return null
     return try {
         val message = JSONObject(data)
         fun plan() = message.getString("plan").takeIf { isPlanFor(it, householdId) }
         when (message.getString("type")) {
             "ready" -> PageMessage.Ready
-            "save" -> plan()?.let { PageMessage.Save(it, message.getBoolean("ready")) }
+            "save" -> {
+                val placements = message.getString("placements").takeIf(::isPlacements)
+                plan()?.let { plan -> placements?.let { PageMessage.Save(plan, message.getBoolean("ready"), it) } }
+            }
             "export" -> plan()?.let(PageMessage::Export)
             else -> null
         }
@@ -46,7 +51,18 @@ private fun isPlanFor(text: String, householdId: String): Boolean {
         listOf("rooms", "openings", "obstacles").all { plan.optJSONArray(it) != null }
 }
 
-data class SavedPlan(val plan: String, val ready: Boolean, val updatedAt: Long)
+/** The camera positions: a list with one entry for each placed phone. */
+private fun isPlacements(text: String): Boolean {
+    if (text.length > MAX_PLACEMENT_CHARACTERS) return false
+    val list = JSONArray(text)
+    return (0 until list.length()).all {
+        val placement = list.getJSONObject(it)
+        placement.getInt("version") == 1 && placement.getString("deviceId").startsWith("dev_")
+    }
+}
+
+/** [placements] is null in plans saved before cameras could be placed. */
+data class SavedPlan(val plan: String, val ready: Boolean, val updatedAt: Long, val placements: String? = null)
 
 /** The copy on this phone, in the app's private storage. */
 class HouseStore(context: Context) {
@@ -56,7 +72,12 @@ class HouseStore(context: Context) {
 
     fun read(householdId: String): SavedPlan? = try {
         val saved = JSONObject(String(file(householdId).readFully()))
-        SavedPlan(saved.getString("plan"), saved.getBoolean("ready"), saved.getLong("updatedAt"))
+        SavedPlan(
+            saved.getString("plan"),
+            saved.getBoolean("ready"),
+            saved.getLong("updatedAt"),
+            if (saved.has("placements")) saved.getString("placements") else null,
+        )
     } catch (e: IOException) {
         null
     } catch (e: JSONException) {
@@ -68,7 +89,7 @@ class HouseStore(context: Context) {
         val target = file(householdId)
         val out = target.startWrite()
         try {
-            val json = JSONObject().put("plan", saved.plan).put("ready", saved.ready).put("updatedAt", saved.updatedAt)
+            val json = JSONObject().put("plan", saved.plan).put("ready", saved.ready).put("updatedAt", saved.updatedAt).put("placements", saved.placements)
             out.write(json.toString().toByteArray())
             target.finishWrite(out)
         } catch (e: IOException) {
@@ -104,7 +125,9 @@ class HousePlans(private val store: HouseStore, private val backend: Backend, pr
         }
         if (found == null) return local ?: throw IOException("The household's plan can't be read")
         val cloud = found.getString("plan")?.let {
-            SavedPlan(it, found.getBoolean("ready") == true, found.getLong("updatedAt") ?: 0)
+            SavedPlan(
+                it, found.getBoolean("ready") == true, found.getLong("updatedAt") ?: 0, found.getString("placements"),
+            )
         }
         return when {
             cloud != null && (local == null || cloud.updatedAt > local.updatedAt) ->
@@ -114,15 +137,19 @@ class HousePlans(private val store: HouseStore, private val backend: Backend, pr
         }
     }
 
-    fun save(plan: String, ready: Boolean) {
-        val saved = SavedPlan(plan, ready, System.currentTimeMillis())
+    fun save(plan: String, ready: Boolean, placements: String) {
+        val saved = SavedPlan(plan, ready, System.currentTimeMillis(), placements)
         store.write(householdId, saved)
         send(saved)
     }
 
     /** Not awaited: Firestore keeps the write until there is a connection. */
     private fun send(saved: SavedPlan) {
-        document.set(mapOf("version" to 1, "plan" to saved.plan, "ready" to saved.ready, "updatedAt" to saved.updatedAt))
+        val fields = mutableMapOf<String, Any>(
+            "version" to 1, "plan" to saved.plan, "ready" to saved.ready, "updatedAt" to saved.updatedAt,
+        )
+        saved.placements?.let { fields["placements"] = it }
+        document.set(fields)
             .addOnFailureListener { Log.w(TAG, "The server refused the plan", it) }
     }
 }

@@ -43,8 +43,11 @@ class HouseFlowTest {
     @Test
     fun onlyExpectedMessagesAboutThisHouseholdAreAccepted() {
         val plan = """{"version":1,"householdId":"home_a","wallHeight":2.5,"rooms":[],"openings":[],"obstacles":[]}"""
-        fun save(of: String) = JSONObject().put("type", "save").put("ready", false).put("plan", of).toString()
-        assertEquals(PageMessage.Save(plan, false), pageMessage(save(plan), "home_a"))
+        fun save(of: String, placements: String = "[]") = JSONObject().put("type", "save").put("ready", false)
+            .put("plan", of).put("placements", placements).toString()
+        assertEquals(PageMessage.Save(plan, false, "[]"), pageMessage(save(plan), "home_a"))
+        assertNull(pageMessage(save(plan, "{}"), "home_a"))
+        assertNull(pageMessage(save(plan, "[{}]"), "home_a"))
         assertEquals(PageMessage.Ready, pageMessage("""{"type":"ready"}""", "home_a"))
         assertNull(pageMessage(save(plan), "home_b"))
         assertNull(pageMessage(save("{}"), "home_a"))
@@ -94,6 +97,13 @@ class HouseFlowTest {
         val household = (await(app.functions.getHttpsCallable("createHousehold").call(mapOf("name" to "Home")))
             .getData() as Map<*, *>)["householdId"] as String
 
+        // A camera phone, as the pairing functions would record it.
+        val code = (await(app.functions.getHttpsCallable("createPairingCode").call()).getData() as Map<*, *>)["code"] as String
+        val camera = OtherPhone(context, "house-camera").call(
+            "redeemPairingCode",
+            mapOf("code" to code, "installationId" to "house-installation", "name" to "Hall phone", "role" to "camera"),
+        )["deviceId"] as String
+        val placeButton = "[...document.querySelectorAll('button')].find((b) => b.textContent === 'Place Hall phone')"
         compose.tap("Use as viewer")
         compose.tap("House plan")
         pageReady()
@@ -116,7 +126,17 @@ class HouseFlowTest {
         js("window.reached = 'waiting'; fetch('https://example.com').then(() => reached = 'yes', () => reached = 'no')")
         until("the outside request is refused") { js("window.reached") == "\"no\"" }
 
-        click("show3d")
+        // A paired camera can be placed, and the map says how much it sees.
+        click("cameras")
+        until("the paired camera is offered") { js("$placeButton !== undefined") == "true" }
+        js("$placeButton.click()")
+        until("its position is saved") { store.read(household)!!.placements?.contains(camera) == true }
+        until("coverage is shown") { js("/\\d+% of the open floor/.test(document.getElementById('cameraPanel').textContent)") == "true" }
+        until("the position reaches the household") {
+            await(shared.get(Source.SERVER)).getString("placements") == store.read(household)!!.placements
+        }
+
+        click("show3dCameras")
         assertEquals("\"\"", js("document.getElementById('message').textContent"))
         assertEquals("1", js("document.querySelectorAll('#house canvas').length"))
 

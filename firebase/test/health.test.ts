@@ -73,6 +73,7 @@ async function runOfflineCheck() {
 describe('a phone report', () => {
   it('can be written by its own phone, with known fields only', async () => {
     await assertSucceeds(send());
+    await assertSucceeds(send({ horizontalFov: 48.5, verticalFov: 77.3 }));
     await assertFails(send({ secret: 'x' }));
     await assertFails(updateDoc(doc(phoneDb(), DEVICE), { lastSeenAt: serverTimestamp(), batteryAlerted: [] }));
     await assertFails(setDoc(doc(phoneDb(), `${HOME}/events/fake`), { type: 'offline' }));

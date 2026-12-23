@@ -19,6 +19,7 @@ import com.netprotect.app.pairing.isDeviceUser
 import com.netprotect.app.recording.RecordingState
 import com.netprotect.app.recording.RecordingStatus
 import com.netprotect.app.recording.RecordingWish
+import com.netprotect.app.recording.ViewAngleStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -141,6 +142,8 @@ object PhoneHealth {
         user.getIdToken(false).addOnSuccessListener { token ->
             val deviceId = token.claims["deviceId"] as? String ?: return@addOnSuccessListener
             val overheated = stoppedForHeat || condition.state == HealthState.TooHot
+            val view = ViewAngleStore(context).angles
+                ?.let { mapOf("horizontalFov" to it.horizontal, "verticalFov" to it.vertical) }.orEmpty()
             backend.db.document("households/${token.claims["householdId"]}/devices/$deviceId").update(
                 mapOf(
                     "status" to if (overheated) "overheated" else "online",
@@ -158,7 +161,7 @@ object PhoneHealth {
                         "healthState" to condition.state.wireName,
                         "stoppedForHeat" to stoppedForHeat,
                         "detection" to detection.wireName,
-                    ),
+                    ) + view,
                 ),
             )
         }
