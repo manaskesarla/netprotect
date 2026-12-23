@@ -3,7 +3,11 @@ package com.netprotect.app.house
 import android.content.Context
 import android.util.AtomicFile
 import android.util.Log
+import com.google.firebase.firestore.DocumentSnapshot
 import com.netprotect.app.Backend
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -15,6 +19,7 @@ import java.io.IOException
 private const val TAG = "HousePlan"
 private const val MAX_CHARACTERS = 200_000
 private const val MAX_PLACEMENT_CHARACTERS = 50_000
+private const val MAX_FOG_CHARACTERS = 400_000
 private const val CLOUD_WAIT_MS = 6_000L
 
 /** What the 3D page may ask the app to do. */
@@ -22,6 +27,10 @@ sealed interface PageMessage {
     data object Ready : PageMessage
     data class Save(val plan: String, val ready: Boolean, val placements: String) : PageMessage
     data class Export(val plan: String) : PageMessage
+    /** What the fog view has seen, to keep for next time. */
+    data class Fog(val memory: String) : PageMessage
+    /** The page is ready for phone health and for changes made on another phone. */
+    data object Watch : PageMessage
 }
 
 /** Null for anything that isn't exactly an expected message about this household. */
@@ -37,6 +46,9 @@ fun pageMessage(data: String?, householdId: String): PageMessage? {
                 plan()?.let { plan -> placements?.let { PageMessage.Save(plan, message.getBoolean("ready"), it) } }
             }
             "export" -> plan()?.let(PageMessage::Export)
+            "watch" -> PageMessage.Watch
+            "fog" -> message.getString("memory")
+                .takeIf { it.length <= MAX_FOG_CHARACTERS && JSONObject(it).has("seen") }?.let(PageMessage::Fog)
             else -> null
         }
     } catch (e: JSONException) {
@@ -98,6 +110,26 @@ class HouseStore(context: Context) {
         }
     }
 
+    /** What was last seen stays on this phone only. */
+    fun readFog(householdId: String): String? = try {
+        String(AtomicFile(File(folder, "$householdId.fog.json")).readFully())
+    } catch (e: IOException) {
+        null
+    }
+
+    fun writeFog(householdId: String, memory: String) {
+        folder.mkdirs()
+        val target = AtomicFile(File(folder, "$householdId.fog.json"))
+        val out = target.startWrite()
+        try {
+            out.write(memory.toByteArray())
+            target.finishWrite(out)
+        } catch (e: IOException) {
+            target.failWrite(out)
+            Log.w(TAG, "Could not save what was seen", e)
+        }
+    }
+
     /** Used when the owner signs out. */
     fun clear() {
         folder.deleteRecursively()
@@ -124,17 +156,29 @@ class HousePlans(private val store: HouseStore, private val backend: Backend, pr
             null
         }
         if (found == null) return local ?: throw IOException("The household's plan can't be read")
-        val cloud = found.getString("plan")?.let {
-            SavedPlan(
-                it, found.getBoolean("ready") == true, found.getLong("updatedAt") ?: 0, found.getString("placements"),
-            )
-        }
+        val cloud = saved(found)
         return when {
             cloud != null && (local == null || cloud.updatedAt > local.updatedAt) ->
                 cloud.also { store.write(householdId, it) }
             local != null && (cloud == null || local.updatedAt > cloud.updatedAt) -> local.also(::send)
             else -> local
         }
+    }
+
+    /** Plans saved on another of the owner's phones while this one is showing the house. */
+    fun changes(): Flow<SavedPlan> = callbackFlow {
+        val listener = document.addSnapshotListener { found, _ ->
+            val cloud = found?.let(::saved) ?: return@addSnapshotListener
+            if (cloud.updatedAt > (store.read(householdId)?.updatedAt ?: 0)) {
+                store.write(householdId, cloud)
+                trySend(cloud)
+            }
+        }
+        awaitClose { listener.remove() }
+    }
+
+    private fun saved(found: DocumentSnapshot) = found.getString("plan")?.let {
+        SavedPlan(it, found.getBoolean("ready") == true, found.getLong("updatedAt") ?: 0, found.getString("placements"))
     }
 
     fun save(plan: String, ready: Boolean, placements: String) {

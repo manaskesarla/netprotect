@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -38,8 +39,11 @@ import androidx.webkit.WebViewFeature
 import com.netprotect.app.account.AccountState
 import com.netprotect.app.account.AccountViewModel
 import com.netprotect.app.createBackend
-import com.netprotect.app.pairing.Job
+import com.netprotect.app.pairing.Job as PhoneJob
 import com.netprotect.app.pairing.Phone
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -52,9 +56,27 @@ private const val ORIGIN = "https://appassets.androidplatform.net"
 /** Address of the 3D page. The host is reserved by Android and served from the app's own files. */
 const val HOUSE_URL = "$ORIGIN/assets/house/index.html"
 
+private const val COMBINE_MS = 1_000L
+
+/** How each camera phone is, for the fog view. */
+private fun healthMessage(account: AccountViewModel): String {
+    val cameras = account.phones.filter { it.role == PhoneJob.Camera.wireName }
+    val phones = cameraList(account.phones)
+    cameras.forEachIndexed { i, phone ->
+        val health = phone.health?.let {
+            JSONObject().put("recording", it.recording).put("healthState", it.state.wireName)
+                .put("stoppedForHeat", it.stoppedForHeat)
+        }
+        phones.getJSONObject(i).put("status", phone.status ?: JSONObject.NULL)
+            .put("lastSeenAt", phone.lastSeenMs ?: JSONObject.NULL).put("health", health ?: JSONObject.NULL)
+    }
+    val offline = (account.state as? AccountState.Home)?.offline == true
+    return JSONObject().put("type", "health").put("offline", offline).put("phones", phones).toString()
+}
+
 /** The camera phones the page may place, with their angles of view if they have reported them. */
 private fun cameraList(phones: List<Phone>) = JSONArray(
-    phones.filter { it.role == Job.Camera.wireName }.map {
+    phones.filter { it.role == PhoneJob.Camera.wireName }.map {
         JSONObject().put("id", it.id).put("name", it.name)
             .putOpt("horizontalFov", it.health?.horizontalFov).putOpt("verticalFov", it.health?.verticalFov)
     },
@@ -69,18 +91,19 @@ fun HouseScreen(modifier: Modifier = Modifier, account: AccountViewModel = viewM
     } else if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
         Text("Update Android System WebView to use the house plan.", modifier, textAlign = TextAlign.Center)
     } else {
-        HousePage(home.householdId, { cameraList(account.phones) }, modifier)
+        HousePage(home.householdId, account, modifier)
     }
 }
 
 @SuppressLint("SetJavaScriptEnabled", "RequiresFeature")
 @Composable
-private fun HousePage(householdId: String, cameras: () -> JSONArray, modifier: Modifier) {
+private fun HousePage(householdId: String, account: AccountViewModel, modifier: Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val plans = remember(householdId) {
         HousePlans(HouseStore(context.applicationContext), createBackend(context), householdId)
     }
+    var watching by remember { mutableStateOf<Job?>(null) }
     var failed by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
 
@@ -152,7 +175,8 @@ private fun HousePage(householdId: String, cameras: () -> JSONArray, modifier: M
                                         val answer = JSONObject().put("type", "load").put("householdId", householdId)
                                             .put("plan", saved?.plan ?: JSONObject.NULL)
                                             .put("placements", saved?.placements ?: JSONObject.NULL)
-                                            .put("cameras", cameras())
+                                            .put("cameras", cameraList(account.phones))
+                                            .put("fog", HouseStore(context.applicationContext).readFog(householdId) ?: JSONObject.NULL)
                                         reply.postMessage(answer.toString())
                                     } catch (e: IOException) {
                                         Log.w(TAG, "No plan to show", e)
@@ -164,13 +188,33 @@ private fun HousePage(householdId: String, cameras: () -> JSONArray, modifier: M
                                     exporting = request.plan
                                     create.launch("house.json")
                                 }
+                                is PageMessage.Fog -> HouseStore(context.applicationContext).writeFog(householdId, request.memory)
+                                PageMessage.Watch -> {
+                                    watching?.cancel()
+                                    watching = scope.launch {
+                                        launch {
+                                            snapshotFlow { healthMessage(account) }.conflate().collect {
+                                                reply.postMessage(it)
+                                                delay(COMBINE_MS) // Quick changes arrive together.
+                                            }
+                                        }
+                                        plans.changes().collect {
+                                            val update = JSONObject().put("type", "plan").put("plan", it.plan)
+                                                .put("placements", it.placements ?: JSONObject.NULL)
+                                            reply.postMessage(update.toString())
+                                        }
+                                    }
+                                }
                                 null -> Log.w(TAG, "Ignored a message from the page")
                             }
                         }
                         loadUrl(HOUSE_URL)
                     }
                 },
-                onRelease = { it.destroy() },
+                onRelease = {
+                    watching?.cancel()
+                    it.destroy()
+                },
             )
         }
     }

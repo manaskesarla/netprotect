@@ -1,11 +1,13 @@
 /** The 3D view. It draws a new frame only when something changes, to save battery. */
 import { PerspectiveCamera, Raycaster, Vector2, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { centre } from './geometry';
-import type { Coverage } from './coverage';
+import { centre, type Point } from './geometry';
+import type { Cell, Coverage } from './coverage';
 import type { Placement } from './placement';
 import type { Plan } from './plan';
-import { addCoverage, buildHouse, disposeHouse, fadeWalls, highlight, type House } from './scene';
+import { addCoverage, addFog, buildHouse, disposeHouse, fadeWalls, highlight, type House, type Shade } from './scene';
+
+const FADE_MS = 600;
 
 export class View3d {
   private readonly renderer = new WebGLRenderer({ antialias: true });
@@ -14,8 +16,10 @@ export class View3d {
   private house: House | null = null;
   private plan: Plan | null = null;
   private chosen: string | null = null;
+  private fog: { paint: (shades: Shade[]) => void; shades: Shade[] } | null = null;
+  private fading = 0;
 
-  constructor(private readonly holder: HTMLElement, private readonly tapped: (room: string | null) => void) {
+  constructor(private readonly holder: HTMLElement, private tapped: (room: string | null, point: Point | null) => void) {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     holder.append(this.renderer.domElement);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -29,14 +33,43 @@ export class View3d {
     });
   }
 
-  show(plan: Plan, placements: Placement[] = [], coverage: Coverage | null = null) {
+  onTap(tapped: (room: string | null, point: Point | null) => void) {
+    this.tapped = tapped;
+  }
+
+  show(plan: Plan, placements: Placement[] = [], coverage: Coverage | null = null, keepView = false) {
+    cancelAnimationFrame(this.fading);
+    this.fog = null;
     if (this.house) disposeHouse(this.house);
+    else keepView = false;
     this.plan = plan;
     this.chosen = null;
     this.house = buildHouse(plan);
     addCoverage(this.house, coverage, placements);
     this.resize();
-    this.reset();
+    if (!keepView) this.reset();
+  }
+
+  /** Draws the fog, changing smoothly unless the phone asks for less motion. */
+  setFog(cells: Cell[], shades: Shade[]) {
+    if (!this.house) return;
+    cancelAnimationFrame(this.fading);
+    const before = this.fog?.shades;
+    this.fog ??= { paint: addFog(this.house, cells), shades };
+    const { paint } = this.fog;
+    this.fog.shades = shades;
+    const still = !before || before.length !== shades.length || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const start = performance.now();
+    const step = () => {
+      const t = still ? 1 : Math.min(1, (performance.now() - start) / FADE_MS);
+      paint(shades.map((to, i) => {
+        const from = before?.[i] ?? to;
+        return { dark: from.dark + (to.dark - from.dark) * t, stripes: from.stripes + (to.stripes - from.stripes) * t };
+      }));
+      this.draw();
+      if (t < 1) this.fading = requestAnimationFrame(step);
+    };
+    step();
   }
 
   private tap(x: number, y: number) {
@@ -47,8 +80,8 @@ export class View3d {
     ray.setFromCamera(at, this.camera);
     const hit = ray.intersectObjects(this.house.floors)[0];
     this.chosen = (hit?.object.userData.roomId as string) ?? null;
-    highlight(this.house, this.chosen);
-    this.tapped(this.chosen);
+    if (!this.fog) highlight(this.house, this.chosen);
+    this.tapped(this.chosen, hit ? [hit.point.x, hit.point.z] : null);
     this.draw();
   }
 

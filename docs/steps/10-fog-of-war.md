@@ -120,8 +120,10 @@ Finding people, predicting intruder routes or automatically moving a phone.
 
 ## Done when
 
-- [ ] Turning off a sample camera starts the correct fog.
-- [ ] Areas seen by another working camera stay clear.
-- [ ] Restarting keeps the last seen times.
-- [ ] Phone move suggestions improve coverage.
-- [ ] Every fog state is understandable without colour.
+- [x] Turning off a sample camera starts the correct fog.
+- [x] Areas seen by another working camera stay clear.
+- [x] Restarting keeps the last seen times.
+- [x] Phone move suggestions improve coverage.
+- [x] Every fog state is understandable without colour.
+
+See [the results](../results/fog-of-war.md).

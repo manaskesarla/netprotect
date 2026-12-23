@@ -212,7 +212,7 @@ The [`sample-data`](../sample-data) folder holds these, with a JSON schema for e
 |---|---|
 | A two-room house and a five-room house | 8, 9, 10, 11, 12, 15 |
 | Placements for good and poor camera coverage | 9, 10, 11, 12, 15 |
-| Health reports, including overheating and offline phones | 4, 10 |
+| Health reports, including overheating and offline phones, and 20 minutes of them to replay | 4, 10 |
 | A short staged video with a person, and one without | 6, 7 |
 | Person positions moving between rooms | 15 |
 | Recorded vibrations: still, knock, door opening, hard impact | 13 |

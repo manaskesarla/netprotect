@@ -176,6 +176,17 @@ save("health/reports.json", [
     health("dev_b3", "2026-12-22T07:12:00Z", 3, False, 31.0, 8.0, True),  # last report before going offline
     health("dev_b4", "2026-12-22T10:00:00Z", None, True, None, 9.0, False),  # values the phone couldn't read
 ])
+# Twenty minutes of reports for the five-room house: b2 overheats at 9 minutes, and b3 falls
+# silent after 3 minutes and comes back at 16.
+replay = []
+for minute in range(21):
+    for phone in ["dev_b1", "dev_b2", "dev_b3"]:
+        if phone == "dev_b3" and 4 <= minute < 16:
+            continue
+        hot = phone == "dev_b2" and minute >= 9
+        report = health(phone, f"2026-12-22T10:{minute:02d}:00Z", 80, True, 46.5 if hot else 33.0, 9.0, not hot)
+        replay.append({**report, "healthState": "too_hot" if hot else "normal", "stoppedForHeat": hot})
+save("health/replay.json", replay)
 save("events/events.json", [
     {"version": 1, "eventId": "evt_001", "householdId": "home_01", "deviceId": "dev_a1", "type": "person",
      "startedAt": "2026-12-22T10:00:00Z", "endedAt": "2026-12-22T10:00:12Z", "confidence": 0.87, "clipId": "clip_001"},

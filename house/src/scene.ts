@@ -3,7 +3,8 @@ import {
   BoxGeometry, CanvasTexture, Color, ConeGeometry, MeshBasicMaterial, PlaneGeometry, DirectionalLight, DoubleSide, ExtrudeGeometry, HemisphereLight, Mesh,
   MeshStandardMaterial, Scene, Shape, ShapeGeometry, Sprite, SpriteMaterial, Vector2,
 } from 'three';
-import { CELL, type Coverage } from './coverage';
+import { CELL, type Cell, type Coverage } from './coverage';
+import type { Fog } from './fog';
 import { kindOf } from './edit';
 import { radians, type Placement } from './placement';
 import { bounds, interiorPoint, type Point } from './geometry';
@@ -13,6 +14,8 @@ import { pieces, WALL_THICKNESS, type Piece } from './walls';
 const WALL = 0xd8dee9;
 const FLOOR = 0x2b3d57;
 const FLOOR_CHOSEN = 0x3d8bfd;
+/** Light, so that fog shows clearly against it. */
+const FLOOR_UNDER_FOG = 0xb9c8dc;
 const FURNITURE_COLOUR: Record<string, number> = { wardrobe: 0x8c6a4f, bed: 0x7f93c9, sofa: 0x6f9c7a, table: 0xb08d57, box: 0x8a8f99 };
 
 export type House = {
@@ -126,6 +129,56 @@ export function addCoverage(house: House, coverage: Coverage | null, placements:
     phone.userData = { deviceId: p.deviceId };
     house.scene.add(phone);
   }
+}
+
+/** How dark a square is drawn, and how strongly it is striped. Stripes mean never covered. */
+export type Shade = { dark: number; stripes: number };
+
+export const shadeOf = (fog: Fog | null): Shade =>
+  !fog ? { dark: 0, stripes: 0 }
+    : fog.state === 'never' ? { dark: 0.85, stripes: 1 }
+      : { dark: 0.8 * fog.strength, stripes: 0 };
+
+const PIXELS = 16;
+
+/** One see-through sheet just above the floor, with a few pixels for each square. */
+export function addFog(house: House, cells: Cell[]) {
+  const points = cells.map((c) => c.centre);
+  const { minX, minY, maxX, maxY } = bounds(points.length ? points : [[0, 0]]);
+  const [columns, rows] = [Math.round((maxX - minX) / CELL) + 1, Math.round((maxY - minY) / CELL) + 1];
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [columns * PIXELS, rows * PIXELS];
+  const c = canvas.getContext('2d')!;
+  const texture = new CanvasTexture(canvas);
+  texture.flipY = false;
+  const sheet = new Mesh(
+    new PlaneGeometry(columns * CELL, rows * CELL),
+    new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: DoubleSide }),
+  );
+  sheet.rotation.x = Math.PI / 2;
+  sheet.position.set(minX + ((columns - 1) * CELL) / 2, 0.02, minY + ((rows - 1) * CELL) / 2);
+  sheet.userData = { fog: true };
+  house.scene.add(sheet);
+  for (const floor of house.floors) floor.material.color.set(FLOOR_UNDER_FOG);
+
+  return (shades: Shade[]) => {
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    cells.forEach((cell, i) => {
+      const { dark, stripes } = shades[i]!;
+      const [x, y] = [Math.round((cell.centre[0] - minX) / CELL) * PIXELS, Math.round((cell.centre[1] - minY) / CELL) * PIXELS];
+      c.fillStyle = `rgba(4, 7, 12, ${dark})`;
+      c.fillRect(x, y, PIXELS, PIXELS);
+      if (!stripes) return;
+      // Corner to corner in every square, which joins up into long diagonal lines.
+      c.strokeStyle = `rgba(190, 200, 215, ${0.7 * stripes})`;
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(x, y + PIXELS);
+      c.lineTo(x + PIXELS, y);
+      c.stroke();
+    });
+    texture.needsUpdate = true;
+  };
 }
 
 export function highlight(house: House, roomId: string | null) {

@@ -8,6 +8,8 @@ import {
 import { Editor, type Tool } from './editor';
 import { bounds, distance } from './geometry';
 import { History } from './history';
+import { parseMemory, type PhoneStatus } from './fog';
+import { FogMode } from './fogMode';
 import { createHost, type Loaded } from './host';
 import { inHouse, newPlacement, parsePlacements, tidyPlacement, type Camera, type Placement } from './placement';
 import { emptyPlan, parsePlan, type Plan } from './plan';
@@ -23,7 +25,7 @@ async function start() {
   try {
     loaded = await host.load();
   } catch (error) {
-    loaded = { plan: emptyPlan(), placements: [], cameras: null };
+    loaded = { plan: emptyPlan(), placements: [], cameras: null, fog: null };
     broken = `The saved plan couldn't be opened. ${(error as Error).message}`;
   }
   // Rooms and camera positions are undone together.
@@ -35,6 +37,11 @@ async function start() {
     loaded.cameras ?? placements().map((p) => ({ id: p.deviceId, name: `Camera ${p.deviceId.split('_').pop()}` }));
 
   const say = (message: string) => ($('message').textContent = message);
+
+  // What the fog view knows. In a browser the phones are pretend ones.
+  let memory = parseMemory(loaded.fog);
+  let phones: PhoneStatus[] | null | undefined = loaded.cameras === null ? undefined : null;
+  let offline = false;
 
   const editor = new Editor($<HTMLCanvasElement>('plan'), {
     plan,
@@ -322,6 +329,58 @@ async function start() {
     showCameras();
   };
 
+  const fog = new FogMode({
+    plan,
+    placements,
+    memory: () => memory,
+    phones: () => phones,
+    offline: () => offline,
+    saveMemory: () => host.saveFog(JSON.stringify(memory)),
+    move: (next) => change(plan(), placements().map((p) => (p.deviceId === next.deviceId ? next : p))),
+    view: () => view3d,
+    panel: $('fogPanel'),
+  });
+  /** Calculations must not use a plan that still has mistakes. */
+  const record = () => {
+    if (isReady(plan())) fog.record();
+  };
+
+  function fogMode(on: boolean) {
+    if (on) {
+      $('house').hidden = false;
+      $('plan').hidden = true;
+      try {
+        view3d ??= new View3d($('house'), () => {});
+      } catch {
+        say("This device can't show 3D graphics. The list below says the same.");
+      }
+    }
+    for (const id of ['tools2d', 'properties', 'problems']) $(id).hidden = on;
+    $('toolsFog').hidden = !on;
+    $('fogPanel').hidden = !on;
+    document.querySelector('footer')!.classList.toggle('map', on);
+    if (on) {
+      editor.select(null);
+      fog.start();
+    } else {
+      fog.stop();
+      view3d?.onTap(nameRoom);
+      $('house').hidden = true;
+      $('plan').hidden = false;
+      say('');
+      refresh();
+    }
+  }
+  $('fog').onclick = () => {
+    if (!plan().rooms.length) return say('Draw a room first.');
+    if (!isReady(plan())) return say('Fix the things listed below first.');
+    say('');
+    fogMode(true);
+  };
+  $('leaveFog').onclick = () => fogMode(false);
+  $('resetFog').onclick = () => view3d?.reset();
+  $('topFog').onclick = () => view3d?.topDown();
+
   // The toolbar.
   for (const tool of document.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
     tool.onclick = () => {
@@ -350,6 +409,7 @@ async function start() {
 
   // The 3D view is made when first asked for, so a phone without 3D can still draw.
   let view3d: View3d | null = null;
+  const nameRoom = (id: string | null) => say(plan().rooms.find((r) => r.id === id)?.name ?? '');
   const show = (three: boolean) => {
     const map = editor.cameras !== null;
     $('tools2d').hidden = three || map;
@@ -367,7 +427,8 @@ async function start() {
     if (!plan().rooms.length) return say('Draw a room first.');
     show(true);
     try {
-      view3d ??= new View3d($('house'), (id) => say(plan().rooms.find((r) => r.id === id)?.name ?? ''));
+      view3d ??= new View3d($('house'), nameRoom);
+      view3d.onTap(nameRoom);
       view3d.show(plan(), editor.cameras ? camera.placements() : [], editor.cameras ? camera.coverage : null);
       if (!isReady(plan())) say('This plan still has things to fix.');
     } catch (error) {
@@ -408,6 +469,8 @@ async function start() {
   function replace(next: Plan, placed: Placement[] = []) {
     editor.selection = null;
     camera.selected = null;
+    memory = parseMemory(null); // What was seen belongs to the old house.
+    host.saveFog(JSON.stringify(memory));
     change({ ...next, householdId: plan().householdId }, placed);
     editor.fit();
   }
@@ -457,6 +520,23 @@ async function start() {
   };
   addEventListener('resize', resize);
   if ('ResizeObserver' in window) new ResizeObserver(resize).observe(document.querySelector('main')!);
+  host.watch((update) => {
+    if (update.type === 'health') {
+      phones = update.phones;
+      offline = update.offline;
+      loaded.cameras = update.phones;
+      record();
+      fog.update();
+      if (editor.cameras) showCameras();
+    } else if (history.push({ plan: update.plan, placements: update.placements })) {
+      // Saved on another phone of the owner's.
+      refresh();
+      if (editor.cameras) camera.refresh();
+      fog.update();
+    }
+  });
+  setInterval(record, 10_000);
+  record();
   refresh();
   editor.fit();
   say(broken);

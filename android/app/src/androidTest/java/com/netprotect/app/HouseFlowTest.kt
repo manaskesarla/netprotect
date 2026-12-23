@@ -6,6 +6,7 @@ import android.webkit.WebView
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.webkit.WebViewFeature
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Source
 import com.netprotect.app.house.HouseStore
 import com.netprotect.app.house.PageMessage
@@ -53,6 +54,8 @@ class HouseFlowTest {
         assertNull(pageMessage(save("{}"), "home_a"))
         assertNull(pageMessage(save(plan.replace("[]", "1")), "home_a"))
         assertNull(pageMessage("""{"type":"run"}""", "home_a"))
+        assertEquals(PageMessage.Watch, pageMessage("""{"type":"watch"}""", "home_a"))
+        assertNull(pageMessage("""{"type":"fog","memory":"[]"}""", "home_a"))
         assertNull(pageMessage("not json", "home_a"))
     }
 
@@ -78,6 +81,8 @@ class HouseFlowTest {
         while (!done()) {
             assertTrue("Never happened: $what", System.currentTimeMillis() < end)
             Thread.sleep(250)
+            // The screen's own delays run on the test's clock, which stands still while this waits.
+            compose.mainClock.advanceTimeBy(250)
         }
     }
 
@@ -99,10 +104,21 @@ class HouseFlowTest {
 
         // A camera phone, as the pairing functions would record it.
         val code = (await(app.functions.getHttpsCallable("createPairingCode").call()).getData() as Map<*, *>)["code"] as String
-        val camera = OtherPhone(context, "house-camera").call(
+        val cameraPhone = OtherPhone(context, "house-camera")
+        val joined = cameraPhone.call(
             "redeemPairingCode",
             mapOf("code" to code, "installationId" to "house-installation", "name" to "Hall phone", "role" to "camera"),
-        )["deviceId"] as String
+        )
+        val camera = joined["deviceId"] as String
+        await(cameraPhone.auth.signInWithCustomToken(joined["token"] as String))
+        fun report(recording: Boolean) = await(
+            cameraPhone.backend.db.document("households/$household/devices/$camera").update(
+                mapOf(
+                    "status" to "online", "lastSeenAt" to FieldValue.serverTimestamp(),
+                    "health" to mapOf("version" to 1, "deviceId" to camera, "recording" to recording, "healthState" to "normal"),
+                ),
+            ),
+        )
         val placeButton = "[...document.querySelectorAll('button')].find((b) => b.textContent === 'Place Hall phone')"
         compose.tap("Use as viewer")
         compose.tap("House plan")
@@ -139,6 +155,19 @@ class HouseFlowTest {
         click("show3dCameras")
         assertEquals("\"\"", js("document.getElementById('message').textContent"))
         assertEquals("1", js("document.querySelectorAll('#house canvas').length"))
+
+        // The fog follows the camera's own reports.
+        click("back2d")
+        click("leaveCameras")
+        click("fog")
+        fun panel(text: String) = js("document.getElementById('fogPanel').textContent.includes('$text')") == "true"
+        until("the silent camera counts as stopped") { panel("Hall phone: stopped") }
+        report(recording = true)
+        until("its report makes it work") { panel("Hall phone: working") }
+        until("what it sees is kept") { store.readFog(household)?.contains(camera) == true }
+        report(recording = false)
+        until("fog starts where it was looking") { panel("Hall phone: stopped, not recording") && panel("last seen") }
+        click("leaveFog")
 
         // A phone without its own copy gets the household's.
         compose.tap("Back")
