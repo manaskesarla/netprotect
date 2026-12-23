@@ -186,7 +186,7 @@ private fun Home(
                 account::markNotAPerson,
             )
             Button({ page = HomePage.AddPhone }, Modifier.fillMaxWidth()) { Text("Add phone") }
-            OutlinedButton(onShowHouse, Modifier.fillMaxWidth()) { Text("3D house preview") }
+            OutlinedButton(onShowHouse, Modifier.fillMaxWidth()) { Text("House plan") }
             TextButton({ page = HomePage.Settings }) { Text("Settings") }
         }
         HomePage.AddPhone -> AddPhone(account.pairingCode, account.busy, account::newPairingCode) {

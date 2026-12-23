@@ -26,6 +26,7 @@ Every step reads and writes these formats. Keeping them stable is what allows st
 | `users/{userId}` | `version`, `householdId` |
 | `households/{householdId}/devices/{deviceId}` | The device format below, plus `active`, `health`, and the owner's `sensitivity` (`low`, `normal`, `high`) and `alertsOff` |
 | `households/{householdId}/sessions/{sessionId}` | A live view: see below |
+| `households/{householdId}/private/house` | `version`, `plan` (the house plan as JSON text), `ready`, `updatedAt` (ms). Owner only. |
 | `households/{householdId}/clips/{clipId}` | The clip format below, plus `eventId`, `sizeBytes`, `thumbBytes` |
 | `households/{householdId}/usage/{YYYY-MM-DD}` | Bytes uploaded that day (UTC) |
 | Storage: `households/{householdId}/clips/{clipId}.mp4` and `.jpg` | The video and its picture |
@@ -98,6 +99,8 @@ A paired phone signs in as `device_{deviceId}`, with `householdId` and `deviceId
   ]
 }
 ```
+
+An obstacle's ID starts with its kind: `wardrobe`, `bed`, `sofa`, `table` or `box`. A plan with mistakes is stored as a draft with `ready: false`, and must not be used for calculations.
 
 Walls are the edges of each room, except where there is an opening. `openSeconds` is an estimate the owner can change.
 

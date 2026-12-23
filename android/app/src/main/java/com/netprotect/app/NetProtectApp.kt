@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.netprotect.app.account.AccountScreens
 import com.netprotect.app.live.LiveScreen
+import com.netprotect.app.house.HouseScreen
 import com.netprotect.app.clips.FootageScreen
 import com.netprotect.app.clips.TimelineScreen
 import com.netprotect.app.pairing.CameraScreens
@@ -73,7 +74,7 @@ fun NetProtectApp(startAt: Screen = Screen.Start) {
                     Screen.Footage -> FootageScreen({ screen = Screen.Viewer }, Modifier.weight(1f))
                     Screen.Live -> LiveScreen({ screen = Screen.Viewer }, Modifier.weight(1f))
                     Screen.House -> {
-                        HouseView(Modifier.weight(1f).fillMaxWidth())
+                        HouseScreen(Modifier.weight(1f).fillMaxWidth())
                         Button({ screen = Screen.Viewer }) { Text(stringResource(R.string.back)) }
                     }
                 }

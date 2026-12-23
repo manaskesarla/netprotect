@@ -130,8 +130,10 @@ Phone scanning, stairs, several floors, realistic furniture or a photo-quality m
 
 ## Done when
 
-- [ ] A new user can draw a five-room home in about 10 minutes.
-- [ ] Every sample mistake has a clear message.
-- [ ] Saving and reopening gives the same house.
-- [ ] Walls and openings match the plan in 3D.
-- [ ] It works in the browser and Android app.
+- [ ] A new user can draw a five-room home in about 10 minutes. Not tried with a person.
+- [x] Every sample mistake has a clear message.
+- [x] Saving and reopening gives the same house.
+- [x] Walls and openings match the plan in 3D. Tested on the samples.
+- [x] It works in the browser and Android app. Chrome and the Android 15 emulator.
+
+See [the results](../results/house-builder.md).

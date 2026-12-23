@@ -1,0 +1,130 @@
+package com.netprotect.app
+
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.webkit.WebViewFeature
+import com.google.firebase.firestore.Source
+import com.netprotect.app.house.HouseStore
+import com.netprotect.app.house.PageMessage
+import com.netprotect.app.house.pageMessage
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Needs the Firebase emulators. The owner draws in the app, and the plan is saved and shared. */
+class HouseFlowTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @get:Rule(order = 0)
+    val clean = object : ExternalResource() {
+        override fun before() {
+            createBackend(context).auth.signOut()
+            HouseStore(context).clear()
+        }
+
+        override fun after() {
+            createBackend(context).auth.signOut()
+        }
+    }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun onlyExpectedMessagesAboutThisHouseholdAreAccepted() {
+        val plan = """{"version":1,"householdId":"home_a","wallHeight":2.5,"rooms":[],"openings":[],"obstacles":[]}"""
+        fun save(of: String) = JSONObject().put("type", "save").put("ready", false).put("plan", of).toString()
+        assertEquals(PageMessage.Save(plan, false), pageMessage(save(plan), "home_a"))
+        assertEquals(PageMessage.Ready, pageMessage("""{"type":"ready"}""", "home_a"))
+        assertNull(pageMessage(save(plan), "home_b"))
+        assertNull(pageMessage(save("{}"), "home_a"))
+        assertNull(pageMessage(save(plan.replace("[]", "1")), "home_a"))
+        assertNull(pageMessage("""{"type":"run"}""", "home_a"))
+        assertNull(pageMessage("not json", "home_a"))
+    }
+
+    private fun webView(view: View): WebView? = when (view) {
+        is WebView -> view
+        is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { webView(view.getChildAt(it)) }
+        else -> null
+    }
+
+    private fun js(script: String): String {
+        val done = CountDownLatch(1)
+        var result = "null"
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val page = webView(compose.activity.window.decorView)
+            if (page == null) done.countDown() else page.evaluateJavascript(script) { result = it; done.countDown() }
+        }
+        assertTrue(done.await(10, TimeUnit.SECONDS))
+        return result
+    }
+
+    private fun until(what: String, done: () -> Boolean) {
+        val end = System.currentTimeMillis() + 30_000
+        while (!done()) {
+            assertTrue("Never happened: $what", System.currentTimeMillis() < end)
+            Thread.sleep(250)
+        }
+    }
+
+    private fun click(id: String) = js("document.getElementById('$id').click()")
+    private fun pageReady() = until("the page loads its plan") { js("document.body.dataset.ready === 'true'") == "true" }
+
+    @Test
+    fun theOwnerDrawsAHouseThatIsSavedAndShared() {
+        assumeTrue("This WebView is too old", WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+        val email = "house${System.currentTimeMillis()}@example.com"
+        val app = createBackend(context)
+        val user = await(app.auth.createUserWithEmailAndPassword(email, "correct-horse")).user!!
+        await(user.sendEmailVerification())
+        Inbox.open(Inbox.link(email, "VERIFY_EMAIL"))
+        await(user.reload())
+        await(user.getIdToken(true))
+        val household = (await(app.functions.getHttpsCallable("createHousehold").call(mapOf("name" to "Home")))
+            .getData() as Map<*, *>)["householdId"] as String
+
+        compose.tap("Use as viewer")
+        compose.tap("House plan")
+        pageReady()
+        click("closeHelp")
+        click("menu")
+        click("example")
+        val store = HouseStore(context)
+        until("the plan is saved on the phone") { store.read(household)?.ready == true }
+        assertEquals(2, JSONObject(store.read(household)!!.plan).getJSONArray("rooms").length())
+
+        // Another of the owner's phones sees it.
+        val other = OtherPhone(context, "house-owner")
+        await(other.auth.signInWithEmailAndPassword(email, "correct-horse"))
+        val shared = other.backend.db.document("households/$household/private/house")
+        until("the plan reaches the household") {
+            await(shared.get(Source.SERVER)).getString("plan") == store.read(household)!!.plan
+        }
+
+        // The page can't reach anything outside the app.
+        js("window.reached = 'waiting'; fetch('https://example.com').then(() => reached = 'yes', () => reached = 'no')")
+        until("the outside request is refused") { js("window.reached") == "\"no\"" }
+
+        click("show3d")
+        assertEquals("\"\"", js("document.getElementById('message').textContent"))
+        assertEquals("1", js("document.querySelectorAll('#house canvas').length"))
+
+        // A phone without its own copy gets the household's.
+        compose.tap("Back")
+        store.clear()
+        compose.tap("House plan")
+        pageReady()
+        assertEquals(2, JSONObject(store.read(household)!!.plan).getJSONArray("rooms").length())
+    }
+}

@@ -102,6 +102,20 @@ service cloud.firestore {
             && request.resource.data.notAPerson is bool);
       }
 
+      // The house plan would help a burglar, so only the owner may read or change it.
+      match /private/house {
+        function isOwner() {
+          return isMember() && get(/databases/$(database)/documents/households/$(householdId)).data.ownerId == request.auth.uid;
+        }
+
+        allow read, delete: if isOwner();
+        allow create, update: if isOwner()
+          && request.resource.data.keys().hasOnly(['version', 'plan', 'ready', 'updatedAt'])
+          && request.resource.data.version == 1 && request.resource.data.ready is bool
+          && request.resource.data.updatedAt is int
+          && request.resource.data.plan is string && request.resource.data.plan.size() <= 200000;
+      }
+
       // A cloud clip. Its camera announces it; only server functions change or delete it.
       match /clips/{clipId} {
         allow read: if isMember();

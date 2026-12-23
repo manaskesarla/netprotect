@@ -1,5 +1,6 @@
 package com.netprotect.app
 
+import com.netprotect.app.house.HOUSE_URL
 import org.junit.Assert.assertTrue
 import org.junit.Test
 

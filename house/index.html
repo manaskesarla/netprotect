@@ -2,19 +2,110 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <!-- The page needs nothing from any other site, so it may load nothing from one. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:" />
     <title>NetProtect house</title>
+    <link rel="icon" href="data:," />
     <style>
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #10151c; }
-      canvas { display: block; touch-action: none; }
-      #error { color: #fff; font-family: sans-serif; padding: 16px; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #10151c; color: #e6edf7; font: 14px sans-serif; }
+      body { display: flex; flex-direction: column; }
+      [hidden] { display: none !important; }
+      button, select, input { font: inherit; color: inherit; background: #1d2734; border: 1px solid #3a475a; border-radius: 6px; min-height: 36px; }
+      button { padding: 0 12px; }
+      button[aria-pressed="true"] { background: #3d8bfd; border-color: #3d8bfd; }
+      button:disabled { opacity: 0.4; }
+      input[type="number"] { width: 5.5em; padding: 0 6px; }
+      input[type="text"] { width: 10em; padding: 0 6px; }
+      nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; }
+      main { flex: 1; position: relative; min-height: 0; }
+      main > * { position: absolute; inset: 0; overflow: hidden; }
+      canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+      footer { padding: 6px; max-height: 40%; overflow: auto; }
+      .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 4px; }
+      label { display: inline-flex; gap: 4px; align-items: center; }
+      #problems button { display: block; width: 100%; text-align: left; margin-top: 4px; border-color: #ff5a5a; padding: 6px 10px; }
+      .over { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.7); display: flex; align-items: center; justify-content: center; z-index: 2; }
+      .over > div { background: #1d2734; border-radius: 10px; padding: 16px; max-width: 320px; max-height: 80%; overflow: auto; }
+      .over button { margin: 4px 4px 0 0; }
+      #error { padding: 16px; }
     </style>
   </head>
   <body>
     <!-- Only browsers too old to run the module below run this script. -->
     <script nomodule>
-      document.body.innerHTML = '<p id="error">Update Android System WebView to see the 3D house.</p>';
+      document.body.innerHTML = '<p id="error">Update Android System WebView to see the house plan.</p>';
     </script>
+
+    <nav id="tools2d">
+      <button data-tool="select" aria-pressed="true">Select</button>
+      <button data-tool="room" aria-pressed="false">Room</button>
+      <button data-tool="door" aria-pressed="false">Door</button>
+      <button data-tool="window" aria-pressed="false">Window</button>
+      <button data-tool="furniture" aria-pressed="false">Furniture</button>
+      <button id="undo">Undo</button>
+      <button id="redo">Redo</button>
+      <button id="show3d">View in 3D</button>
+      <button id="menu">Menu</button>
+    </nav>
+    <nav id="tools3d" hidden>
+      <button id="back2d">Back to plan</button>
+      <button id="reset">Reset</button>
+      <button id="top">Top view</button>
+    </nav>
+
+    <main>
+      <canvas id="plan" aria-label="Floor plan"></canvas>
+      <div id="house" hidden></div>
+    </main>
+
+    <footer>
+      <div id="message" role="status"></div>
+      <select id="furniture" hidden aria-label="Kind of furniture">
+        <option value="wardrobe">Wardrobe</option>
+        <option value="bed">Bed</option>
+        <option value="sofa">Sofa</option>
+        <option value="table">Table</option>
+        <option value="box">Custom box</option>
+      </select>
+      <div id="properties"></div>
+      <div id="problems"></div>
+    </footer>
+
+    <div id="menuBox" class="over" hidden>
+      <div>
+        <div class="row"><label>Wall height (m) <input id="wallHeight" type="number" step="0.1" min="1.8" max="6" /></label></div>
+        <button id="new">New house</button>
+        <button id="example">Example house</button>
+        <button id="import">Open a file</button>
+        <button id="export">Save a file</button>
+        <button id="help">How to draw</button>
+        <button id="fit">Show all</button>
+        <button id="closeMenu">Close</button>
+        <input id="file" type="file" accept="application/json,.json" hidden />
+      </div>
+    </div>
+    <div id="helpBox" class="over" hidden>
+      <div>
+        <p><b>Draw your home in four steps</b></p>
+        <ol>
+          <li>Choose <b>Room</b> and drag from one corner to the opposite one. Then type its name and real size.</li>
+          <li>Choose <b>Door</b> or <b>Window</b> and tap a wall.</li>
+          <li>Choose <b>Furniture</b> and tap where the big items stand.</li>
+          <li>Tap <b>View in 3D</b>.</li>
+        </ol>
+        <p>Drag empty space to move around. Pinch or scroll to zoom. For an L-shaped room, select it and drag the small dot in the middle of a wall.</p>
+        <button id="closeHelp">Start drawing</button>
+        <button id="helpExample">Show me an example</button>
+      </div>
+    </div>
+    <div id="confirmBox" class="over" hidden>
+      <div>
+        <p id="question"></p>
+        <button id="yes">Yes</button>
+        <button id="no">Cancel</button>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

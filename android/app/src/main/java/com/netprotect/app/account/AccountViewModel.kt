@@ -21,6 +21,7 @@ import com.netprotect.app.createBackend
 import com.netprotect.app.alerts.registerForAlerts
 import com.netprotect.app.alerts.stopAlerts
 import com.netprotect.app.clips.clearDownloads
+import com.netprotect.app.house.HouseStore
 import com.netprotect.app.detect.Sensitivity
 import com.netprotect.app.health.HealthReport
 import com.netprotect.app.health.HealthState
@@ -175,6 +176,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
             try {
                 backend.functions.getHttpsCallable("deleteHousehold").call(mapOf("name" to typedName)).await()
                 backend.clearSavedData()
+                HouseStore(getApplication()).clear()
             } finally {
                 refresh() // Shows setup again, or the household if deleting failed.
             }
@@ -188,6 +190,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
         backend.auth.signOut()
         backend.clearSavedData()
         clearDownloads(getApplication())
+        HouseStore(getApplication()).clear()
         state = AccountState.SignedOut
     }
 

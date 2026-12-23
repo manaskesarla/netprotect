@@ -1,0 +1,128 @@
+package com.netprotect.app.house
+
+import android.content.Context
+import android.util.AtomicFile
+import android.util.Log
+import com.netprotect.app.Backend
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+
+private const val TAG = "HousePlan"
+private const val MAX_CHARACTERS = 200_000
+private const val CLOUD_WAIT_MS = 6_000L
+
+/** What the 3D page may ask the app to do. */
+sealed interface PageMessage {
+    data object Ready : PageMessage
+    data class Save(val plan: String, val ready: Boolean) : PageMessage
+    data class Export(val plan: String) : PageMessage
+}
+
+/** Null for anything that isn't exactly an expected message about this household. */
+fun pageMessage(data: String?, householdId: String): PageMessage? {
+    if (data == null || data.length > 2 * MAX_CHARACTERS) return null
+    return try {
+        val message = JSONObject(data)
+        fun plan() = message.getString("plan").takeIf { isPlanFor(it, householdId) }
+        when (message.getString("type")) {
+            "ready" -> PageMessage.Ready
+            "save" -> plan()?.let { PageMessage.Save(it, message.getBoolean("ready")) }
+            "export" -> plan()?.let(PageMessage::Export)
+            else -> null
+        }
+    } catch (e: JSONException) {
+        null
+    }
+}
+
+private fun isPlanFor(text: String, householdId: String): Boolean {
+    if (text.length > MAX_CHARACTERS) return false
+    val plan = JSONObject(text)
+    return plan.getInt("version") == 1 && plan.getString("householdId") == householdId &&
+        listOf("rooms", "openings", "obstacles").all { plan.optJSONArray(it) != null }
+}
+
+data class SavedPlan(val plan: String, val ready: Boolean, val updatedAt: Long)
+
+/** The copy on this phone, in the app's private storage. */
+class HouseStore(context: Context) {
+    private val folder = File(context.filesDir, "house")
+
+    private fun file(householdId: String) = AtomicFile(File(folder, "$householdId.json"))
+
+    fun read(householdId: String): SavedPlan? = try {
+        val saved = JSONObject(String(file(householdId).readFully()))
+        SavedPlan(saved.getString("plan"), saved.getBoolean("ready"), saved.getLong("updatedAt"))
+    } catch (e: IOException) {
+        null
+    } catch (e: JSONException) {
+        null
+    }
+
+    fun write(householdId: String, saved: SavedPlan) {
+        folder.mkdirs()
+        val target = file(householdId)
+        val out = target.startWrite()
+        try {
+            val json = JSONObject().put("plan", saved.plan).put("ready", saved.ready).put("updatedAt", saved.updatedAt)
+            out.write(json.toString().toByteArray())
+            target.finishWrite(out)
+        } catch (e: IOException) {
+            target.failWrite(out)
+            Log.w(TAG, "Could not save the house", e)
+        }
+    }
+
+    /** Used when the owner signs out. */
+    fun clear() {
+        folder.deleteRecursively()
+    }
+}
+
+/**
+ * The plan is saved on the phone first, then shared through the household's owner-only record.
+ * Whichever copy changed last wins.
+ */
+class HousePlans(private val store: HouseStore, private val backend: Backend, private val householdId: String) {
+    private val document get() = backend.db.document("households/$householdId/private/house")
+
+    /**
+     * The newest plan, or null if there is none yet. Throws if this phone has no copy and the
+     * cloud can't be reached, so that an empty plan can't overwrite a saved one.
+     */
+    suspend fun load(): SavedPlan? {
+        val local = store.read(householdId)
+        val found = try {
+            withTimeoutOrNull(CLOUD_WAIT_MS) { document.get().await() }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read the household's plan", e)
+            null
+        }
+        if (found == null) return local ?: throw IOException("The household's plan can't be read")
+        val cloud = found.getString("plan")?.let {
+            SavedPlan(it, found.getBoolean("ready") == true, found.getLong("updatedAt") ?: 0)
+        }
+        return when {
+            cloud != null && (local == null || cloud.updatedAt > local.updatedAt) ->
+                cloud.also { store.write(householdId, it) }
+            local != null && (cloud == null || local.updatedAt > cloud.updatedAt) -> local.also(::send)
+            else -> local
+        }
+    }
+
+    fun save(plan: String, ready: Boolean) {
+        val saved = SavedPlan(plan, ready, System.currentTimeMillis())
+        store.write(householdId, saved)
+        send(saved)
+    }
+
+    /** Not awaited: Firestore keeps the write until there is a connection. */
+    private fun send(saved: SavedPlan) {
+        document.set(mapOf("version" to 1, "plan" to saved.plan, "ready" to saved.ready, "updatedAt" to saved.updatedAt))
+            .addOnFailureListener { Log.w(TAG, "The server refused the plan", it) }
+    }
+}
