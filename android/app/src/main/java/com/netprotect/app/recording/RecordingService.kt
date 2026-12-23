@@ -1,0 +1,293 @@
+package com.netprotect.app.recording
+
+import android.app.ActivityManager
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.MediaCodecList
+import android.media.MediaFormat
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Log
+import android.util.Range
+import android.util.Size
+import android.view.Surface
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraState
+import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleService
+import java.util.concurrent.Executors
+
+private const val TAG = "RecordingService"
+private const val ACTION_START = "com.netprotect.app.START_RECORDING"
+private const val ACTION_STOP = "com.netprotect.app.STOP_RECORDING"
+private const val EXTRA_ROTATION = "rotation"
+private const val CHECK_EVERY_MS = 5_000L
+private const val STALLED_AFTER_MS = 10_000L
+
+/** Records from Start until Stop, with the screen on or off. Works without internet. */
+class RecordingService : LifecycleService() {
+    private val main = Handler(Looper.getMainLooper())
+    private val disk = Executors.newSingleThreadExecutor()
+    private val restarts = RestartBudget()
+    private val store by lazy { RecordingStore.open(this) }
+
+    private var provider: ProcessCameraProvider? = null
+    private var preview: Preview? = null
+    private var camera: Camera? = null
+    private var recorder: SegmentRecorder? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var lastProgressAt = 0L
+    private var rotation = Surface.ROTATION_0
+
+    private var link: DeviceLink? = null
+    private val status get() = RecordingStatus.current.value
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        when (intent?.action) {
+            ACTION_START -> start(intent.getIntExtra(EXTRA_ROTATION, Surface.ROTATION_0))
+            ACTION_STOP -> stop()
+            // Android restarted us after a crash or to reclaim memory.
+            else -> {
+                if (RecordingWish(this).wanted) showResumeNotice(this, "NetProtect was stopped.")
+                stopSelf()
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun start(displayRotation: Int) {
+        // Must be called for every start request, even one that is then ignored.
+        try {
+            ServiceCompat.startForeground(
+                this,
+                RECORDING_NOTICE,
+                recordingNotice(this, status),
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0,
+            )
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Android refused to start the camera service", e)
+            showResumeNotice(this, "Open NetProtect to start the camera.")
+            stopSelf()
+            return
+        }
+        if (!move(RecordingEvent.Start, startedAt = SystemClock.elapsedRealtime())) return
+
+        rotation = displayRotation
+        RecordingWish(this).wanted = true
+        clearResumeNotice(this)
+        wakeLock = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "netprotect:recording")
+            .apply { acquire() }
+
+        link = DeviceLink.open(this) {
+            // The owner removed this phone.
+            stop()
+        }
+        disk.execute {
+            store.repair()
+            main.post { openCamera() }
+        }
+    }
+
+    private fun openCamera() {
+        if (status.state != RecordingState.Starting && status.state != RecordingState.Recording) return
+        lastProgressAt = SystemClock.elapsedRealtime()
+        val providers = ProcessCameraProvider.getInstance(this)
+        providers.addListener({
+            if (status.state != RecordingState.Starting && status.state != RecordingState.Recording) return@addListener
+            try {
+                bind(providers.get())
+                main.removeCallbacks(check)
+                main.postDelayed(check, CHECK_EVERY_MS)
+            } catch (e: Exception) {
+                recover(e)
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun bind(cameras: ProcessCameraProvider) {
+        provider = cameras
+        val wanted = preferredSize()
+        val next = Preview.Builder()
+            .setTargetFrameRate(Range(FRAME_RATE, FRAME_RATE))
+            .setTargetRotation(rotation)
+            .setResolutionSelector(
+                ResolutionSelector.Builder()
+                    .setResolutionStrategy(
+                        ResolutionStrategy(wanted, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER),
+                    )
+                    .build(),
+            )
+            .build()
+        val executor = ContextCompat.getMainExecutor(this)
+        next.setSurfaceProvider(executor) { request ->
+            closeRecorder()
+            try {
+                val size = request.resolution
+                val created = SegmentRecorder(store.folder, size.width, size.height, listener)
+                recorder = created
+                request.setTransformationInfoListener(executor) { created.rotationDegrees = it.rotationDegrees }
+                // The camera may still be writing until it says it is done.
+                request.provideSurface(created.surface, executor) { created.surface.release() }
+            } catch (e: Exception) {
+                request.willNotProvideSurface()
+                recover(e)
+            }
+        }
+        cameras.unbindAll()
+        camera = cameras.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, next)
+        preview = next
+    }
+
+    /** 1280x720, or 640x480 on a weak phone or one whose encoder can't manage more. */
+    private fun preferredSize(): Size {
+        val memory = ActivityManager.MemoryInfo()
+        getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, 1280, 720)
+        val capable = memory.totalMem >= 2_500_000_000L &&
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(format) != null
+        return if (capable) Size(1280, 720) else Size(640, 480)
+    }
+
+    private val listener = object : SegmentRecorder.Listener {
+        override fun beforeNewFile() = store.makeRoom()
+
+        override fun onFileComplete(segment: Segment) = store.add(segment)
+
+        override fun onStorageFull() {
+            main.post { fail("Not enough free space to record. Delete other files on this phone.") }
+        }
+
+        override fun onError(error: Exception) {
+            main.post { recover(error) }
+        }
+    }
+
+    /** Notices the first frame, and restarts a camera that is open but produces nothing. */
+    private val check = object : Runnable {
+        override fun run() {
+            if (status.state != RecordingState.Starting && status.state != RecordingState.Recording) return
+            val now = SystemClock.elapsedRealtime()
+            val frameAt = recorder?.lastFrameAt ?: 0
+            if (frameAt > lastProgressAt) {
+                lastProgressAt = frameAt
+                move(RecordingEvent.Started)
+                if (status.message != null) show(status.copy(message = null))
+            }
+            val cameraState = camera?.cameraInfo?.cameraState?.value
+            if (cameraState != null && cameraState.type != CameraState.Type.OPEN) {
+                // Another app has the camera. CameraX reopens it when it is free.
+                lastProgressAt = now
+                show(status.copy(message = "Waiting for the camera."))
+            } else if (now - lastProgressAt > STALLED_AFTER_MS) {
+                recover(IllegalStateException("No video for ${STALLED_AFTER_MS / 1000} seconds"))
+                return
+            }
+            main.postDelayed(this, if (status.state == RecordingState.Starting) 500 else CHECK_EVERY_MS)
+        }
+    }
+
+    private fun recover(error: Exception) {
+        if (status.state != RecordingState.Starting && status.state != RecordingState.Recording) return
+        Log.w(TAG, "Recording problem", error)
+        closeCamera()
+        if (restarts.allow(SystemClock.elapsedRealtime())) {
+            show(status.copy(message = "Restarting the camera."))
+            main.postDelayed({ openCamera() }, 1_000)
+        } else {
+            fail("The camera or video encoder keeps failing.")
+        }
+    }
+
+    /** Gives up, but remembers that the user wanted to record. */
+    private fun fail(message: String) {
+        if (!move(RecordingEvent.Fail, message)) return
+        closeCamera()
+        showResumeNotice(this, message)
+        finish()
+    }
+
+    private fun stop() {
+        RecordingWish(this).wanted = false
+        clearResumeNotice(this)
+        if (status.state == RecordingState.Error) move(RecordingEvent.Stop)
+        if (!move(RecordingEvent.Stop)) {
+            if (status.state == RecordingState.Idle) stopSelf()
+            return
+        }
+        closeCamera()
+        move(RecordingEvent.Stopped)
+        finish()
+    }
+
+    private fun closeCamera() {
+        main.removeCallbacksAndMessages(null)
+        preview?.let { provider?.unbind(it) }
+        preview = null
+        camera = null
+        closeRecorder()
+    }
+
+    private fun closeRecorder() {
+        recorder?.stop()
+        recorder = null
+    }
+
+    private fun finish() {
+        link?.close()
+        link = null
+        wakeLock?.takeIf { it.isHeld }?.release()
+        wakeLock = null
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun move(event: RecordingEvent, message: String? = null, startedAt: Long? = null): Boolean {
+        val next = nextState(status.state, event) ?: return false
+        val changed = RecordingStatus(next, startedAt ?: status.startedAtElapsedMs, message)
+        RecordingStatus.current.value = changed
+        if (next == RecordingState.Recording) {
+            getSystemService(NotificationManager::class.java).notify(RECORDING_NOTICE, recordingNotice(this, changed))
+        }
+        return true
+    }
+
+    private fun show(changed: RecordingStatus) {
+        if (changed == status) return
+        RecordingStatus.current.value = changed
+        getSystemService(NotificationManager::class.java).notify(RECORDING_NOTICE, recordingNotice(this, changed))
+    }
+
+    override fun onDestroy() {
+        closeCamera()
+        link?.close()
+        wakeLock?.takeIf { it.isHeld }?.release()
+        disk.shutdown()
+        // A service destroyed while recording must not leave the screen saying it records.
+        if (status.state != RecordingState.Error) RecordingStatus.current.value = RecordingStatus()
+        super.onDestroy()
+    }
+
+    companion object {
+        fun start(context: Context, rotation: Int) = ContextCompat.startForegroundService(
+            context,
+            Intent(context, RecordingService::class.java).setAction(ACTION_START).putExtra(EXTRA_ROTATION, rotation),
+        )
+
+        fun stop(context: Context) {
+            context.startService(Intent(context, RecordingService::class.java).setAction(ACTION_STOP))
+        }
+    }
+}

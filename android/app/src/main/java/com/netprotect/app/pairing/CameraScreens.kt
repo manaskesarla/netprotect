@@ -38,11 +38,26 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import com.netprotect.app.recording.RecordingWish
+import com.netprotect.app.recording.RecordingStore
+import com.netprotect.app.recording.RecordingStatus
+import com.netprotect.app.recording.RecordingState
+import com.netprotect.app.recording.RecordingService
+import com.netprotect.app.recording.RecordingPanel
+import androidx.compose.runtime.rememberCoroutineScope
 
 /** Camera mode: pair this phone, then show that it is connected. */
 @Composable
 fun CameraScreens(onLeave: () -> Unit, camera: CameraViewModel = viewModel()) {
+    val context = LocalContext.current
     LaunchedEffect(Unit) { camera.refresh() }
+    // Recording works without pairing, for a phone on its own.
+    var alone by rememberSaveable {
+        mutableStateOf(RecordingStatus.current.value.state != RecordingState.Idle || RecordingWish(context).wanted)
+    }
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -58,13 +73,18 @@ fun CameraScreens(onLeave: () -> Unit, camera: CameraViewModel = viewModel()) {
                 )
                 Button(onLeave) { Text("Back") }
             }
-            CameraState.NotPaired -> EnterCode(camera, onLeave)
+            CameraState.NotPaired -> if (alone) {
+                Text("This phone only", style = MaterialTheme.typography.headlineMedium)
+                RecordingPanel("This phone")
+                TextButton({ alone = false }) { Text("Pair this phone instead") }
+                TextButton(onLeave) { Text("Back") }
+            } else {
+                EnterCode(camera, onLeave)
+                TextButton({ alone = true }) { Text("Record on this phone only") }
+            }
             is CameraState.Naming -> NamePhone(camera)
             is CameraState.Paired -> Paired(camera, state, onLeave)
-            CameraState.Removed -> {
-                Text("The owner removed this phone from the household.", textAlign = TextAlign.Center)
-                Button({ camera.dismissRemoved(); onLeave() }) { Text("OK") }
-            }
+            CameraState.Removed -> Removed { camera.dismissRemoved(); onLeave() }
         }
     }
 }
@@ -146,6 +166,39 @@ private fun Paired(camera: CameraViewModel, state: CameraState.Paired, onLeave: 
     }
     Text(state.name, style = MaterialTheme.typography.headlineMedium)
     Text("Paired as ${Job.entries.firstOrNull { it.wireName == state.role }?.label?.lowercase() ?: state.role}")
-    Text("Keep this screen open so the owner sees it as online. Recording arrives in step 3.", textAlign = TextAlign.Center)
+    if (state.role == Job.Camera.wireName) {
+        RecordingPanel(state.name)
+    } else {
+        Text("Keep this screen open so the owner sees it as online.", textAlign = TextAlign.Center)
+    }
     TextButton(onLeave) { Text("Back") }
+}
+
+/** A removed phone stops recording, and keeps or deletes its footage as the user chooses. */
+@Composable
+private fun Removed(onDone: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var recordings by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(Unit) {
+        RecordingService.stop(context)
+        delay(1_000) // Lets the last file finish.
+        recordings = withContext(Dispatchers.IO) { RecordingStore.open(context).count() }
+    }
+
+    Text("The owner removed this phone from the household.", textAlign = TextAlign.Center)
+    when (recordings) {
+        null -> CircularProgressIndicator()
+        0 -> Button(onDone) { Text("OK") }
+        else -> {
+            Text("Delete the recordings saved on this phone?", textAlign = TextAlign.Center)
+            Button({
+                scope.launch {
+                    withContext(Dispatchers.IO) { RecordingStore.open(context).deleteAll() }
+                    onDone()
+                }
+            }) { Text("Delete recordings") }
+            OutlinedButton(onDone) { Text("Keep them") }
+        }
+    }
 }

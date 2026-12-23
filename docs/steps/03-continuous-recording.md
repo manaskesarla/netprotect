@@ -120,8 +120,10 @@ Cloud upload, live view and person detection.
 
 ## Done when
 
-- [ ] The weakest camera phone records for 24 hours with its screen off.
-- [ ] Wi-Fi or charger loss doesn't stop recording.
-- [ ] A crash loses no more than one 10-second file.
-- [ ] Full storage deletes old footage first.
-- [ ] Recording is always clearly shown.
+- [ ] The weakest camera phone records for 24 hours with its screen off. (Needs a real phone.)
+- [x] Wi-Fi or charger loss doesn't stop recording. (Simulated on an emulator.)
+- [x] A crash loses no more than one 10-second file.
+- [x] Full storage deletes old footage first. (Unit tests with a pretend disk.)
+- [x] Recording is always clearly shown.
+
+Results: [recording.md](../results/recording.md). Checked on an emulator, not on a real phone.

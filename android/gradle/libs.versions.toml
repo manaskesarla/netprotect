@@ -11,6 +11,8 @@ litert = "2.5.0"
 lifecycle = "2.11.1"
 coroutines = "1.11.0"
 zxing = "3.5.3"
+room = "2.8.5"
+ksp = "2.3.16"
 webrtc = "150.7871.10"
 junit = "4.13.2"
 androidxTestRunner = "1.7.0"
@@ -26,6 +28,10 @@ activity-compose = { module = "androidx.activity:activity-compose", version.ref 
 core-ktx = { module = "androidx.core:core-ktx", version.ref = "core" }
 webkit = { module = "androidx.webkit:webkit", version.ref = "webkit" }
 camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
+lifecycle-service = { module = "androidx.lifecycle:lifecycle-service", version.ref = "lifecycle" }
+room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+androidx-test-rules = { module = "androidx.test:rules", version.ref = "androidxTestRunner" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 camera-core = { module = "androidx.camera:camera-core", version.ref = "camerax" }
 camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
@@ -44,4 +50,5 @@ androidx-test-junit = { module = "androidx.test.ext:junit", version.ref = "andro
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

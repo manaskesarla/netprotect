@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
+import com.netprotect.app.recording.RecordingStore
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -24,6 +25,7 @@ class PairingFlowTest {
     @Before
     fun startSignedOut() {
         createBackend(context).auth.signOut()
+        RecordingStore.open(context).deleteAll() // A removed phone asks about any left over.
         compose.activityRule.scenario.recreate()
     }
 
