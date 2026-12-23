@@ -67,7 +67,10 @@ schema("event", obj(
     version=version, eventId=ident("evt"), householdId=ident("home"), deviceId=ident("dev"),
                     type={"enum": ["person", "knock", "opened", "forced_entry", "tamper", "overheat", "offline", "low_battery"]},
                     startedAt=time, endedAt=nullable(time), confidence=unit, clipId=nullable(ident("clip"))))
-schema("clip", obj(None, version=version, clipId=ident("clip"), deviceId=ident("dev"), startedAt=time,
+schema("clip", obj(
+    ["version", "clipId", "deviceId", "startedAt", "durationSeconds", "source", "uploadStatus", "expiresAt"],
+    eventId=ident("evt"), sizeBytes={"type": "integer", "minimum": 1}, thumbBytes={"type": "integer", "minimum": 1},
+    version=version, clipId=ident("clip"), deviceId=ident("dev"), startedAt=time,
                    durationSeconds=positive, source={"enum": ["person", "black_box"]},
                    uploadStatus={"enum": ["waiting", "uploading", "uploaded", "failed"]}, expiresAt=time))
 schema("person-position", obj(None, version=version, trackId=ident("track"), deviceId=ident("dev"), at=time,

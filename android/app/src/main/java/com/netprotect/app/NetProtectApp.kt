@@ -25,9 +25,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.netprotect.app.account.AccountScreens
 import com.netprotect.app.live.LiveScreen
+import com.netprotect.app.clips.FootageScreen
+import com.netprotect.app.clips.TimelineScreen
 import com.netprotect.app.pairing.CameraScreens
 
-enum class Screen { Start, Camera, Viewer, House, Live }
+enum class Screen { Start, Camera, Viewer, House, Live, Timeline, Footage }
+
+private val VIEWER_PAGES = setOf(Screen.House, Screen.Live, Screen.Timeline, Screen.Footage)
 
 @Composable
 fun NetProtectApp(startAt: Screen = Screen.Start) {
@@ -37,7 +41,7 @@ fun NetProtectApp(startAt: Screen = Screen.Start) {
         if (AlertRequests.eventId != null && screen != Screen.Camera) screen = Screen.Viewer
     }
     BackHandler(enabled = screen != Screen.Start) {
-        screen = if (screen == Screen.House || screen == Screen.Live) Screen.Viewer else Screen.Start
+        screen = if (screen in VIEWER_PAGES) Screen.Viewer else Screen.Start
     }
 
     MaterialTheme {
@@ -62,7 +66,11 @@ fun NetProtectApp(startAt: Screen = Screen.Start) {
                         onLeave = { screen = Screen.Start },
                         onShowHouse = { screen = Screen.House },
                         onWatch = { screen = Screen.Live },
+                        onTimeline = { screen = Screen.Timeline },
+                        onFootage = { screen = Screen.Footage },
                     )
+                    Screen.Timeline -> TimelineScreen({ screen = Screen.Viewer }, Modifier.weight(1f))
+                    Screen.Footage -> FootageScreen({ screen = Screen.Viewer }, Modifier.weight(1f))
                     Screen.Live -> LiveScreen({ screen = Screen.Viewer }, Modifier.weight(1f))
                     Screen.House -> {
                         HouseView(Modifier.weight(1f).fillMaxWidth())

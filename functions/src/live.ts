@@ -26,7 +26,8 @@ async function memberHousehold(uid: string): Promise<string> {
 /** A household member asks to watch one camera. The camera phone does the rest. */
 export const requestLiveView = onCall(async (request) => {
   const uid = requireUser(request.auth);
-  const { deviceId, quality } = request.data ?? {};
+  const { deviceId, quality, kind = 'live' } = request.data ?? {};
+  if (kind !== 'live' && kind !== 'recordings') throw new HttpsError('invalid-argument', 'Unknown request.');
   if (typeof deviceId !== 'string' || !/^dev_[a-z0-9_]+$/.test(deviceId)) {
     throw new HttpsError('invalid-argument', 'Unknown phone.');
   }
@@ -63,6 +64,7 @@ export const requestLiveView = onCall(async (request) => {
       deviceId,
       viewerId: uid,
       quality,
+      kind,
       state: 'requested',
       createdAt: Timestamp.fromMillis(now),
       expiresAt: Timestamp.fromMillis(now + UNUSED_SESSION_MS),

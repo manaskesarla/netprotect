@@ -30,6 +30,9 @@ enum class Detection(val wireName: String) { Off("off"), On("on"), Paused("pause
 class PersonWatch private constructor(private val context: Context, private val events: PersonEvents) {
     @Volatile var sensitivity = Sensitivity.Normal
 
+    /** Told about each visit, after its event is saved. */
+    @Volatile var onVisit: (Change) -> Unit = {}
+
     private val worker = Executors.newSingleThreadExecutor()
     private val schedule = CheckSchedule()
     private val tracker = VisitTracker { "evt_" + UUID.randomUUID().toString().replace("-", "") }
@@ -70,7 +73,7 @@ class PersonWatch private constructor(private val context: Context, private val 
             val model = finder ?: return
             val upright = turn(checkNotNull(picture) { "The frame could not be read" }, rotation)
             val score = model.find(upright).map { it.score }.filter { it >= sensitivity.confidence }.maxOrNull()
-            tracker.add(atMs, score)?.let(events::save)
+            tracker.add(atMs, score)?.let(::report)
             interested = tracker.interested
             failures = 0
             current.value = Detection.On
@@ -82,6 +85,11 @@ class PersonWatch private constructor(private val context: Context, private val 
         }
     }
 
+    private fun report(change: Change) {
+        events.save(change)
+        onVisit(change)
+    }
+
     /** The camera can't give frames for detection while it records. */
     fun unavailable() = worker.execute {
         finder?.close()
@@ -89,11 +97,13 @@ class PersonWatch private constructor(private val context: Context, private val 
         current.value = Detection.Paused
     }
 
-    fun close() {
+    /** [then] runs once a visit still going on has been reported as ended. */
+    fun close(then: () -> Unit = {}) {
         if (closed) return
         closed = true
         worker.execute {
-            tracker.finish()?.let(events::save)
+            tracker.finish()?.let(::report)
+            then()
             finder?.close()
             finder = null
             current.value = Detection.Off

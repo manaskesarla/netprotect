@@ -26,6 +26,9 @@ Every step reads and writes these formats. Keeping them stable is what allows st
 | `users/{userId}` | `version`, `householdId` |
 | `households/{householdId}/devices/{deviceId}` | The device format below, plus `active`, `health`, and the owner's `sensitivity` (`low`, `normal`, `high`) and `alertsOff` |
 | `households/{householdId}/sessions/{sessionId}` | A live view: see below |
+| `households/{householdId}/clips/{clipId}` | The clip format below, plus `eventId`, `sizeBytes`, `thumbBytes` |
+| `households/{householdId}/usage/{YYYY-MM-DD}` | Bytes uploaded that day (UTC) |
+| Storage: `households/{householdId}/clips/{clipId}.mp4` and `.jpg` | The video and its picture |
 | `households/{householdId}/notifications/{eventId}` | Person alerts already sent. Server only. |
 | `users/{userId}/tokens/{token}` | Where to push this user's alerts |
 | `pairingCodes/{householdId}` | Hashed codes, expiry and use. Server only. |
@@ -157,6 +160,9 @@ A vibration phone sets `openingId` to the door or window it is attached to. Its 
 
 - `source`: `person` or `black_box`
 - `uploadStatus`: `waiting`, `uploading`, `uploaded` or `failed`
+- The camera creates the record as `waiting`; only server functions change or delete it. `requestUpload` must approve a clip before storage accepts it, and `finishUpload` checks the files before marking it `uploaded`.
+- `note: "daily_limit"` means the household's daily allowance was used up.
+- A long event has several clips, all with its `eventId`. The event's `clipId` names the first to arrive.
 
 ## Person position
 
@@ -213,10 +219,12 @@ The server creates it for a household member (`requestLiveView`). Only that view
 
 | Field | Written by | Meaning |
 |---|---|---|
-| `version`, `sessionId`, `householdId`, `deviceId`, `viewerId`, `quality`, `createdAt`, `expiresAt` | Server | `quality` is `grid` or `single`. An unused session expires after 60 seconds. |
+| `version`, `sessionId`, `householdId`, `deviceId`, `viewerId`, `quality`, `kind`, `createdAt`, `expiresAt` | Server | `quality` is `grid` or `single`; `kind` is `live` or `recordings`. An unused session expires after 60 seconds. |
 | `state` | All | `requested`, `connecting`, `live`, `ended` or `failed`. An ended or failed session stays that way. |
 | `offer`, `cameraCandidates`, `seenAt`, `error` | Camera | WebRTC connection details. `seenAt` is refreshed while it serves the session. |
 | `answer`, `viewerCandidates`, `path` | Viewer | `path` is `direct` or `relay`. |
+
+A `recordings` session carries older footage over a data channel. The camera sends `{"periods": [[fromMs, toMs]]}`; the viewer asks `{"get": fromMs}`; the camera replies `{"file": bytes, "from": ms}`, the video in binary pieces and `{"done": true}`, or `{"missing": true}`.
 
 Each camera takes at most two viewers. Records are deleted about 10 minutes after they stop being used.
 

@@ -122,8 +122,10 @@ Computer viewing, video search and uploading all footage.
 
 ## Done when
 
-- [ ] A clip plays with the original phone turned off.
-- [ ] Offline clips upload later without duplicates.
-- [ ] Other households can't open them.
-- [ ] Deletion removes the file and its record.
-- [ ] The owner can play older footage from an online camera.
+- [ ] A clip plays with the original phone turned off. Playback never uses the camera phone, but this hasn't been tried with one switched off.
+- [x] Offline clips upload later without duplicates. On an emulator.
+- [x] Other households can't open them.
+- [x] Deletion removes the file and its record.
+- [x] The owner can play older footage from an online camera. On emulators, through a local relay; not across two real networks.
+
+See [the results](../results/clips.md).

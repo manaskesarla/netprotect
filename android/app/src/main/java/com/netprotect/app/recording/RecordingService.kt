@@ -32,6 +32,7 @@ import com.netprotect.app.health.HealthState
 import com.netprotect.app.health.PhoneHealth
 import com.netprotect.app.live.LiveSender
 import com.netprotect.app.detect.PersonWatch
+import com.netprotect.app.clips.ClipMaker
 import com.netprotect.app.detect.Sensitivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -149,7 +150,10 @@ class RecordingService : LifecycleService() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "netprotect:recording")
             .apply { acquire() }
 
-        people = PersonWatch.open(this)
+        val app = applicationContext
+        people = PersonWatch.open(this)?.also { watch ->
+            watch.onVisit = { change -> ClipMaker.run(app) { visit(change) } }
+        }
         link = DeviceLink.open(
             this,
             onSensitivity = { people?.sensitivity = Sensitivity.of(it) },
@@ -159,6 +163,8 @@ class RecordingService : LifecycleService() {
         live = LiveSender.open(this)
         disk.execute {
             store.repair()
+            // Finishes clips that were cut short by a restart.
+            ClipMaker.run(app) { make(stopped = true) }
             main.post { openCamera() }
         }
     }
@@ -256,7 +262,10 @@ class RecordingService : LifecycleService() {
     private val listener = object : SegmentRecorder.Listener {
         override fun beforeNewFile() = store.makeRoom()
 
-        override fun onFileComplete(segment: Segment) = store.add(segment)
+        override fun onFileComplete(segment: Segment) {
+            store.add(segment)
+            ClipMaker.run(applicationContext) { make() }
+        }
 
         override fun onStorageFull() {
             main.post { fail("Not enough free space to record. Delete other files on this phone.") }
@@ -357,7 +366,9 @@ class RecordingService : LifecycleService() {
     }
 
     private fun stopWatchingForPeople() {
-        people?.close()
+        val app = applicationContext
+        // The last file is finished by now, so clips still waiting can be cut.
+        people?.close { ClipMaker.run(app) { make(stopped = true) } }
         people = null
     }
 

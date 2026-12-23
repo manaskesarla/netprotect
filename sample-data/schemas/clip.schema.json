@@ -14,6 +14,18 @@
     "expiresAt"
   ],
   "properties": {
+    "eventId": {
+      "type": "string",
+      "pattern": "^evt_[a-z0-9_]+$"
+    },
+    "sizeBytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "thumbBytes": {
+      "type": "integer",
+      "minimum": 1
+    },
     "version": {
       "const": 1
     },

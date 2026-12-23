@@ -102,6 +102,32 @@ service cloud.firestore {
             && request.resource.data.notAPerson is bool);
       }
 
+      // A cloud clip. Its camera announces it; only server functions change or delete it.
+      match /clips/{clipId} {
+        allow read: if isMember();
+
+        allow create: if isActiveDevice() && request.resource.data.deviceId == request.auth.token.deviceId
+          && request.resource.data.keys().hasOnly(['version', 'clipId', 'deviceId', 'eventId', 'startedAt',
+            'durationSeconds', 'source', 'uploadStatus', 'expiresAt', 'sizeBytes', 'thumbBytes'])
+          && clipId.matches('^clip_[a-z0-9_]{1,60}$')
+          && request.resource.data.version == 1 && request.resource.data.clipId == clipId
+          && request.resource.data.eventId is string
+          && request.resource.data.source == 'person' && request.resource.data.uploadStatus == 'waiting'
+          && request.resource.data.startedAt is timestamp
+          && request.resource.data.startedAt <= request.time + duration.value(1, 'd')
+          && request.resource.data.expiresAt == request.resource.data.startedAt + duration.value(7, 'd')
+          && request.resource.data.durationSeconds is number && request.resource.data.durationSeconds > 0
+          && request.resource.data.sizeBytes is int && request.resource.data.sizeBytes > 0
+          && request.resource.data.sizeBytes <= 25000000
+          && request.resource.data.thumbBytes is int && request.resource.data.thumbBytes > 0
+          && request.resource.data.thumbBytes <= 200000;
+      }
+
+      // How much was uploaded each day.
+      match /usage/{day} {
+        allow read: if isMember();
+      }
+
       match /devices/{deviceId} {
         allow read: if isMember() || (isActiveDevice() && request.auth.token.deviceId == deviceId);
 

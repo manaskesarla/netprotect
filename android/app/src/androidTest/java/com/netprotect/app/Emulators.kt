@@ -7,6 +7,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.storage.FirebaseStorage
 import org.json.JSONObject
 import java.net.URL
 import java.util.concurrent.TimeUnit
@@ -23,7 +24,8 @@ class OtherPhone(context: Context, name: String) {
     /** The same services the app's own screens would be given. */
     val backend by lazy {
         val database = FirebaseFirestore.getInstance(app).apply { useEmulator(BuildConfig.EMULATOR_HOST, 8085) }
-        Backend(auth, functions) { database }
+        val storage = FirebaseStorage.getInstance(app).apply { useEmulator(BuildConfig.EMULATOR_HOST, 9199) }
+        Backend(auth, functions, storage) { database }
     }
 
     fun call(function: String, data: Map<String, Any> = emptyMap()): Map<*, *> =

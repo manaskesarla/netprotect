@@ -42,6 +42,8 @@ object Rtc {
         onCandidate: (IceCandidate) -> Unit,
         onState: (PeerConnection.PeerConnectionState) -> Unit,
         onTrack: (VideoTrack) -> Unit = {},
+        /** Called on WebRTC's own thread, so that no message is missed. */
+        onChannel: (DataChannel) -> Unit = {},
     ): PeerConnection {
         val config = PeerConnection.RTCConfiguration(servers).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
@@ -66,7 +68,7 @@ object Rtc {
             override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) = Unit
             override fun onAddStream(stream: MediaStream) = Unit
             override fun onRemoveStream(stream: MediaStream) = Unit
-            override fun onDataChannel(channel: DataChannel) = Unit
+            override fun onDataChannel(channel: DataChannel) = onChannel(channel)
             override fun onRenegotiationNeeded() = Unit
         }) ?: error("WebRTC could not create a connection")
     }

@@ -20,6 +20,7 @@ import com.google.firebase.functions.FirebaseFunctionsException
 import com.netprotect.app.createBackend
 import com.netprotect.app.alerts.registerForAlerts
 import com.netprotect.app.alerts.stopAlerts
+import com.netprotect.app.clips.clearDownloads
 import com.netprotect.app.detect.Sensitivity
 import com.netprotect.app.health.HealthReport
 import com.netprotect.app.health.HealthState
@@ -186,6 +187,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
         state = AccountState.Loading // The old household leaves the screen first.
         backend.auth.signOut()
         backend.clearSavedData()
+        clearDownloads(getApplication())
         state = AccountState.SignedOut
     }
 

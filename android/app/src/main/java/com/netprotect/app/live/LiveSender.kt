@@ -12,6 +12,7 @@ import com.netprotect.app.health.HealthState
 import com.netprotect.app.health.PhoneHealth
 import com.netprotect.app.pairing.isDeviceUser
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.webrtc.DataChannel
 import org.webrtc.MediaConstraints
 import org.webrtc.PeerConnection
 import org.webrtc.SessionDescription
@@ -102,6 +103,10 @@ class LiveSender private constructor(private val context: Context, private val b
         private var connection: PeerConnection? = null
         private var source: VideoSource? = null
         private var track: VideoTrack? = null
+        /** Set for a viewer of older footage, who gets files instead of the camera's frames. */
+        private var footage: FootageServer? = null
+        private val older = record.getString("kind") == "recordings"
+        private var counted = false
         private var sending: Quality? = null
         private var answered = false
         private var connected = false
@@ -131,13 +136,18 @@ class LiveSender private constructor(private val context: Context, private val b
                 onState = ::changed,
             )
             connection = peer
-            val factory = Rtc.factory(context)
-            val video = factory.createVideoSource(false)
-            source = video
-            video.capturerObserver.onCapturerStarted(true)
-            adapt()
-            track = factory.createVideoTrack("camera", video).also { peer.addTrack(it, listOf("camera")) }
-            synchronized(lock) { sources = sources + video }
+            if (older) {
+                footage = FootageServer(context, peer.createDataChannel("recordings", DataChannel.Init()))
+            } else {
+                val factory = Rtc.factory(context)
+                val video = factory.createVideoSource(false)
+                source = video
+                video.capturerObserver.onCapturerStarted(true)
+                adapt()
+                track = factory.createVideoTrack("camera", video).also { peer.addTrack(it, listOf("camera")) }
+                synchronized(lock) { sources = sources + video }
+            }
+            counted = true
             watching.value += 1
 
             val failed = { finish("failed") }
@@ -223,10 +233,10 @@ class LiveSender private constructor(private val context: Context, private val b
             gone = true
             main.removeCallbacks(giveUp)
             val video = source
-            if (video != null) {
-                synchronized(lock) { sources = sources - video }
-                watching.value -= 1
-            }
+            if (video != null) synchronized(lock) { sources = sources - video }
+            if (counted) watching.value -= 1
+            footage?.close()
+            footage = null
             connection?.dispose()
             track?.dispose()
             video?.dispose()

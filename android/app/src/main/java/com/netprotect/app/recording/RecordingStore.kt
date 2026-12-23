@@ -64,6 +64,10 @@ class RecordingStore(
     @Synchronized
     fun count() = index.all().size
 
+    /** The finished files, oldest first. */
+    @Synchronized
+    fun segments() = index.all()
+
     @Synchronized
     fun deleteAll() {
         folder.listFiles().orEmpty().forEach { it.delete() }

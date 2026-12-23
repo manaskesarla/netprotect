@@ -3,6 +3,7 @@ package com.netprotect.app
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -12,6 +13,7 @@ import kotlinx.coroutines.tasks.await
 class Backend(
     val auth: FirebaseAuth,
     val functions: FirebaseFunctions,
+    val storage: FirebaseStorage,
     private val openDatabase: () -> FirebaseFirestore,
 ) {
     var db: FirebaseFirestore = openDatabase()

@@ -15,6 +15,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Switch
+import com.netprotect.app.clips.ClipMaker
+import com.netprotect.app.clips.UploadSettings
+import com.netprotect.app.clips.queueUpload
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -147,6 +152,7 @@ fun RecordingPanel(phoneName: String) {
             }
         }
         Storage(active)
+        Uploads()
         BatteryAdvice()
     }
 
@@ -241,6 +247,29 @@ private fun Storage(active: Boolean) {
             textAlign = TextAlign.Center,
         )
     }
+}
+
+/** Whether clips may use mobile data, and how many are still to be sent. */
+@Composable
+private fun Uploads() {
+    val context = LocalContext.current
+    val settings = remember { UploadSettings(context) }
+    var wifiOnly by remember { mutableStateOf(settings.wifiOnly) }
+    val dao = remember { RecordingDatabase.get(context).clips() }
+    val waiting by remember { dao.waitingCount() }.collectAsState(0)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Switch(wifiOnly, { chosen ->
+            wifiOnly = chosen
+            settings.wifiOnly = chosen
+            val app = context.applicationContext
+            ClipMaker.thread.execute {
+                dao.clips().filter { it.status == "waiting" || it.status == "uploading" }
+                    .forEach { queueUpload(app, it.clipId, replace = true) }
+            }
+        })
+        Text("  Upload clips on Wi-Fi only")
+    }
+    if (waiting > 0) Text(if (waiting == 1) "1 clip is waiting to upload." else "$waiting clips are waiting to upload.")
 }
 
 /** Some phones stop background apps to save battery. */

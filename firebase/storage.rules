@@ -3,6 +3,33 @@ rules_version = '2';
 // Everything is denied until a step adds a narrow rule with tests.
 service firebase.storage {
   match /b/{bucket}/o {
+    // Cloud clips and their thumbnails. There are no public links: every read passes here.
+    match /households/{householdId}/clips/{fileName} {
+      function record(path) {
+        return firestore.get(/databases/(default)/documents/households/$(householdId)/$(path)/$(fileName.split('[.]')[0])).data;
+      }
+
+      // A member of a household that is not being deleted.
+      allow read: if request.auth != null
+        && firestore.exists(/databases/(default)/documents/households/$(householdId)/members/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/households/$(householdId)).data.deleting == false;
+
+      // A camera may add the files of its own approved clip, once. The size must be the announced one.
+      allow create: if request.auth != null
+        && request.auth.token.get('householdId', '') == householdId
+        && request.auth.uid == 'device_' + request.auth.token.get('deviceId', '')
+        && resource == null
+        && firestore.get(/databases/(default)/documents/households/$(householdId)/devices/$(request.auth.token.deviceId)).data.active == true
+        && record('clips').deviceId == request.auth.token.deviceId
+        && record('clips').uploadStatus == 'uploading'
+        && ((fileName.matches('clip_[a-z0-9_]+[.]mp4') && request.resource.contentType == 'video/mp4'
+              && request.resource.size == record('clips').sizeBytes)
+          || (fileName.matches('clip_[a-z0-9_]+[.]jpg') && request.resource.contentType == 'image/jpeg'
+              && request.resource.size == record('clips').thumbBytes));
+
+      // Nothing is changed or deleted from the app.
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }

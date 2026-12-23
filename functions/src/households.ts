@@ -57,6 +57,9 @@ export const deleteHousehold = onCall({ timeoutSeconds: 540 }, async (request) =
     await withRetry(async () => {
       await household.update({ deleting: true });
 
+      // Stops a camera uploading a clip while the files are being removed.
+      const cameras = (await household.collection('devices').get()).docs;
+      await Promise.all(cameras.map((device) => device.ref.update({ active: false })));
       await getStorage().bucket().deleteFiles({ prefix: `households/${householdId}/` });
       await db.doc(`pairingCodes/${householdId}`).delete();
       for (const device of (await household.collection('devices').get()).docs) await endSignIn(device.id);

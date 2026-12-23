@@ -26,6 +26,9 @@ Checked on 2026-12-22.
 | Room / KSP | 2.8.5 / 2.3.16 | Recording index | Apache 2.0 |
 | LiteRT | 2.5.0 | Running the model | Apache 2.0 |
 | `io.github.webrtc-sdk:android` | 150.7871.10 | Live video | BSD 3-Clause |
+| Cloud Storage for Firebase | From the Firebase BOM | Clips | Apache 2.0 |
+| AndroidX WorkManager | 2.12.0 | Uploads that survive restarts | Apache 2.0 |
+| AndroidX Media3 (ExoPlayer) | 1.11.2 | Playback | Apache 2.0 |
 | Firebase Cloud Messaging | From the Firebase BOM | Person alerts | Apache 2.0 |
 | SSD MobileNet v1 (COCO, quantised, 2018_06_29) | - | Person detection | Apache 2.0 |
 | Three.js | 0.188.0 | 3D house | MIT |
