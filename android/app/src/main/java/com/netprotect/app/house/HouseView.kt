@@ -177,6 +177,7 @@ private fun HousePage(householdId: String, account: AccountViewModel, modifier: 
                                             .put("placements", saved?.placements ?: JSONObject.NULL)
                                             .put("cameras", cameraList(account.phones))
                                             .put("fog", HouseStore(context.applicationContext).readFog(householdId) ?: JSONObject.NULL)
+                                            .put("weakest", plans.loadWeakest() ?: JSONObject.NULL)
                                         reply.postMessage(answer.toString())
                                     } catch (e: IOException) {
                                         Log.w(TAG, "No plan to show", e)
@@ -189,6 +190,7 @@ private fun HousePage(householdId: String, account: AccountViewModel, modifier: 
                                     create.launch("house.json")
                                 }
                                 is PageMessage.Fog -> HouseStore(context.applicationContext).writeFog(householdId, request.memory)
+                                is PageMessage.Weakest -> plans.saveWeakest(request.result)
                                 PageMessage.Watch -> {
                                     watching?.cancel()
                                     watching = scope.launch {

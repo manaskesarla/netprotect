@@ -56,6 +56,8 @@ class HouseFlowTest {
         assertNull(pageMessage("""{"type":"run"}""", "home_a"))
         assertEquals(PageMessage.Watch, pageMessage("""{"type":"watch"}""", "home_a"))
         assertNull(pageMessage("""{"type":"fog","memory":"[]"}""", "home_a"))
+        assertEquals(PageMessage.Weakest("""{"routes":[]}"""), pageMessage("""{"type":"weakest","result":"{\"routes\":[]}"}""", "home_a"))
+        assertNull(pageMessage("""{"type":"weakest","result":"{}"}""", "home_a"))
         assertNull(pageMessage("not json", "home_a"))
     }
 
@@ -169,11 +171,28 @@ class HouseFlowTest {
         until("fog starts where it was looking") { panel("Hall phone: stopped, not recording") && panel("last seen") }
         click("leaveFog")
 
+        // The weakest path is worked out in the page, and only the owner can read the result.
+        click("weakest")
+        fun route(text: String) = js("document.getElementById('pathPanel').textContent.includes('$text')") == "true"
+        until("it asks for a room to protect") { route("Choose a room to protect") }
+        js("[...document.querySelectorAll('#pathPanel label')].find((l) => l.textContent === 'Bedroom').querySelector('input').click()")
+        until("a score is shown") { route("out of 100") && route("does not guarantee safety") }
+        val weakest = other.backend.db.document("households/$household/private/weakest")
+        until("the result reaches the household") {
+            await(weakest.get(Source.SERVER)).getString("result") == store.readWeakest(household)
+        }
+        assertEquals(1, JSONObject(store.readWeakest(household)!!).getJSONArray("routes").length())
+        click("leavePath")
+
         // A phone without its own copy gets the household's.
         compose.tap("Back")
         store.clear()
         compose.tap("House plan")
         pageReady()
         assertEquals(2, JSONObject(store.read(household)!!.plan).getJSONArray("rooms").length())
+        click("weakest")
+        until("the kept result comes back") {
+            js("document.getElementById('pathPanel').textContent.includes('out of 100')") == "true"
+        }
     }
 }

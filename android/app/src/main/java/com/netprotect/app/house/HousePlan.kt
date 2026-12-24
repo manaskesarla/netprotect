@@ -20,6 +20,7 @@ private const val TAG = "HousePlan"
 private const val MAX_CHARACTERS = 200_000
 private const val MAX_PLACEMENT_CHARACTERS = 50_000
 private const val MAX_FOG_CHARACTERS = 400_000
+private const val MAX_WEAKEST_CHARACTERS = 100_000
 private const val CLOUD_WAIT_MS = 6_000L
 
 /** What the 3D page may ask the app to do. */
@@ -29,6 +30,8 @@ sealed interface PageMessage {
     data class Export(val plan: String) : PageMessage
     /** What the fog view has seen, to keep for next time. */
     data class Fog(val memory: String) : PageMessage
+    /** The weakest path result, which only the owner may read. */
+    data class Weakest(val result: String) : PageMessage
     /** The page is ready for phone health and for changes made on another phone. */
     data object Watch : PageMessage
 }
@@ -49,6 +52,8 @@ fun pageMessage(data: String?, householdId: String): PageMessage? {
             "watch" -> PageMessage.Watch
             "fog" -> message.getString("memory")
                 .takeIf { it.length <= MAX_FOG_CHARACTERS && JSONObject(it).has("seen") }?.let(PageMessage::Fog)
+            "weakest" -> message.getString("result")
+                .takeIf { it.length <= MAX_WEAKEST_CHARACTERS && JSONObject(it).has("routes") }?.let(PageMessage::Weakest)
             else -> null
         }
     } catch (e: JSONException) {
@@ -111,22 +116,30 @@ class HouseStore(context: Context) {
     }
 
     /** What was last seen stays on this phone only. */
-    fun readFog(householdId: String): String? = try {
-        String(AtomicFile(File(folder, "$householdId.fog.json")).readFully())
+    fun readFog(householdId: String) = readText("$householdId.fog.json")
+
+    fun writeFog(householdId: String, memory: String) = writeText("$householdId.fog.json", memory)
+
+    fun readWeakest(householdId: String) = readText("$householdId.weakest.json")
+
+    fun writeWeakest(householdId: String, result: String) = writeText("$householdId.weakest.json", result)
+
+    private fun readText(name: String): String? = try {
+        String(AtomicFile(File(folder, name)).readFully())
     } catch (e: IOException) {
         null
     }
 
-    fun writeFog(householdId: String, memory: String) {
+    private fun writeText(name: String, text: String) {
         folder.mkdirs()
-        val target = AtomicFile(File(folder, "$householdId.fog.json"))
+        val target = AtomicFile(File(folder, name))
         val out = target.startWrite()
         try {
-            out.write(memory.toByteArray())
+            out.write(text.toByteArray())
             target.finishWrite(out)
         } catch (e: IOException) {
             target.failWrite(out)
-            Log.w(TAG, "Could not save what was seen", e)
+            Log.w(TAG, "Could not save $name", e)
         }
     }
 
@@ -175,6 +188,25 @@ class HousePlans(private val store: HouseStore, private val backend: Backend, pr
             }
         }
         awaitClose { listener.remove() }
+    }
+
+    private val weakest get() = backend.db.document("households/$householdId/private/weakest")
+
+    /** The last weakest path result, from any of the owner's phones, or this one's copy. */
+    suspend fun loadWeakest(): String? {
+        val cloud = try {
+            withTimeoutOrNull(CLOUD_WAIT_MS) { weakest.get().await() }?.getString("result")
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read the weakest path", e)
+            null
+        }
+        return cloud ?: store.readWeakest(householdId)
+    }
+
+    fun saveWeakest(result: String) {
+        store.writeWeakest(householdId, result)
+        weakest.set(mapOf("version" to 1, "result" to result, "updatedAt" to System.currentTimeMillis()))
+            .addOnFailureListener { Log.w(TAG, "The server refused the weakest path", it) }
     }
 
     private fun saved(found: DocumentSnapshot) = found.getString("plan")?.let {

@@ -152,8 +152,8 @@ Animation, predicting what a real person would do or giving a guaranteed securit
 
 ## Done when
 
-- [ ] Every worked example passes.
-- [ ] Routes never cross walls or furniture.
-- [ ] Adding a sensor never lowers the score.
-- [ ] A suggested move improves the weakest result.
-- [ ] Limits are shown and results are owner-only.
+- [x] Every worked example passes.
+- [x] Routes never cross walls or furniture.
+- [x] Adding a sensor never lowers the score.
+- [x] A suggested move improves the weakest result.
+- [x] Limits are shown and results are owner-only.

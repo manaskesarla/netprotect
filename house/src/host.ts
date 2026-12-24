@@ -13,6 +13,8 @@ export type Loaded = {
   cameras: Camera[] | null;
   /** What was last seen, as saved by the fog view. */
   fog: string | null;
+  /** The last weakest path result. */
+  weakest: string | null;
 };
 
 /** Sent by the app while the page is open. */
@@ -25,6 +27,7 @@ export interface Host {
   save(plan: Plan, ready: boolean, placements: Placement[]): void;
   exportFile(plan: Plan): void;
   saveFog(memory: string): void;
+  saveWeakest(result: string): void;
   /** Phone health and changes made on another phone. A browser has neither. */
   watch(changed: (update: Update) => void): void;
 }
@@ -62,17 +65,19 @@ export function readUpdate(data: string, householdId: string): Update {
 /** The app's first message: the saved plan and camera positions, if any, and the phones. */
 export function readLoadMessage(data: string): Loaded & { householdId: string } {
   const message = JSON.parse(data) as Record<string, unknown>;
-  const { type, householdId, plan, placements, cameras, fog } = message;
+  const { type, householdId, plan, placements, cameras, fog, weakest } = message;
   const unknown = new Error('Unknown message from the app.');
   if (type !== 'load' || typeof householdId !== 'string' || !/^home_[a-z0-9_]+$/.test(householdId)) throw unknown;
   if ((plan !== null && typeof plan !== 'string') || (placements !== null && typeof placements !== 'string')) throw unknown;
   if (!Array.isArray(cameras) || !cameras.every(isCamera) || (fog !== null && typeof fog !== 'string')) throw unknown;
+  if (weakest !== null && typeof weakest !== 'string') throw unknown;
   return {
     householdId,
     plan: plan === null ? emptyPlan(householdId) : { ...parsePlan(plan), householdId },
     placements: placements === null ? [] : parsePlacements(placements),
     cameras,
     fog,
+    weakest,
   };
 }
 
@@ -97,6 +102,7 @@ function appHost(port: AppPort): Host {
       send({ type: 'save', plan: serialize(plan), ready, placements: JSON.stringify(placements) }),
     exportFile: (plan) => send({ type: 'export', plan: serialize(plan) }),
     saveFog: (memory) => send({ type: 'fog', memory }),
+    saveWeakest: (result) => send({ type: 'weakest', result }),
     watch(changed) {
       port.onmessage = (event) => changed(readUpdate(event.data, householdId));
       send({ type: 'watch' });
@@ -107,6 +113,7 @@ function appHost(port: AppPort): Host {
 const KEY = 'netprotect.house';
 const PLACEMENTS_KEY = 'netprotect.placements';
 const FOG_KEY = 'netprotect.fog';
+const WEAKEST_KEY = 'netprotect.weakest';
 
 function browserHost(): Host {
   return {
@@ -118,6 +125,7 @@ function browserHost(): Host {
         placements: placed ? parsePlacements(placed) : [],
         cameras: null,
         fog: localStorage.getItem(FOG_KEY),
+        weakest: localStorage.getItem(WEAKEST_KEY),
       };
     },
     save(plan, _ready, placements) {
@@ -132,6 +140,7 @@ function browserHost(): Host {
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     },
     saveFog: (memory) => localStorage.setItem(FOG_KEY, memory),
+    saveWeakest: (result) => localStorage.setItem(WEAKEST_KEY, result),
     watch() {},
   };
 }

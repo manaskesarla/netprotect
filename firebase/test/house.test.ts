@@ -59,3 +59,25 @@ describe('house plan', () => {
     await assertFails(setDoc(doc(env.authenticatedContext('alice').firestore(), `${HOME}/private/other`), plan));
   });
 });
+
+describe('weakest path result', () => {
+  const result = { version: 1, result: '{}', updatedAt: 1 };
+  const weakest = (who: ReturnType<RulesTestEnvironment['authenticatedContext']>) => doc(who.firestore(), `${HOME}/private/weakest`);
+
+  it('is for the owner only, with the expected fields', async () => {
+    const mine = weakest(env.authenticatedContext('alice'));
+    await assertSucceeds(setDoc(mine, result));
+    await assertSucceeds(getDoc(mine));
+    await assertFails(setDoc(mine, { ...result, extra: 1 }));
+    await assertFails(setDoc(mine, { ...result, result: 'x'.repeat(100_001) }));
+    for (const other of [
+      env.authenticatedContext('bob'),
+      env.authenticatedContext('device_dev_1', { householdId: 'home_h', deviceId: 'dev_1' }),
+      env.authenticatedContext('mallory'),
+      env.unauthenticatedContext(),
+    ]) {
+      await assertFails(getDoc(weakest(other)));
+      await assertFails(setDoc(weakest(other), result));
+    }
+  });
+});

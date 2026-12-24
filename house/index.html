@@ -27,6 +27,11 @@
       #fogPanel > div { margin-bottom: 4px; }
       #fogPanel .banner { border: 2px solid #ffd166; border-radius: 6px; padding: 4px 8px; font-weight: bold; }
       #fogPanel .key { opacity: 0.7; }
+      #pathPanel > div { margin-bottom: 4px; }
+      #pathPanel .banner { border: 2px solid #ffd166; border-radius: 6px; padding: 4px 8px; font-weight: bold; }
+      #pathPanel .score { font-size: 18px; font-weight: bold; }
+      #pathPanel .limit, #pathPanel .key { opacity: 0.7; }
+      #pathPanel label { min-height: 32px; }
       .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 4px; }
       label { display: inline-flex; gap: 4px; align-items: center; }
       #problems button { display: block; width: 100%; text-align: left; margin-top: 4px; border-color: #ff5a5a; padding: 6px 10px; }
@@ -52,6 +57,7 @@
       <button id="redo">Redo</button>
       <button id="cameras">Cameras</button>
       <button id="fog">Fog</button>
+      <button id="weakest">Weakest path</button>
       <button id="show3d">View in 3D</button>
       <button id="menu">Menu</button>
     </nav>
@@ -67,6 +73,9 @@
       <button id="leaveFog">Back to plan</button>
       <button id="resetFog">Reset</button>
       <button id="topFog">Top view</button>
+    </nav>
+    <nav id="toolsPath" hidden>
+      <button id="leavePath">Back to plan</button>
     </nav>
     <nav id="tools3d" hidden>
       <button id="back2d">Back to plan</button>
@@ -91,6 +100,7 @@
       <div id="properties"></div>
       <div id="cameraPanel" hidden></div>
       <div id="fogPanel" hidden></div>
+      <div id="pathPanel" hidden></div>
       <div id="problems"></div>
     </footer>
 

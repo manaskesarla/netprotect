@@ -27,6 +27,7 @@ Every step reads and writes these formats. Keeping them stable is what allows st
 | `households/{householdId}/devices/{deviceId}` | The device format below, plus `active`, `health`, and the owner's `sensitivity` (`low`, `normal`, `high`) and `alertsOff` |
 | `households/{householdId}/sessions/{sessionId}` | A live view: see below |
 | `households/{householdId}/private/house` | `version`, `plan` (the house plan as JSON text), `ready`, `updatedAt` (ms), and `placements` (a JSON text list of [device placements](#device-placement), once cameras are placed). Owner only. |
+| `households/{householdId}/private/weakest` | `version`, `result` (the last weakest path result as JSON text: the choices, routes with their points, times, openings and cost, and a fingerprint of the house and placements it was worked out for), `updatedAt` (ms). Owner only. |
 | `households/{householdId}/clips/{clipId}` | The clip format below, plus `eventId`, `sizeBytes`, `thumbBytes` |
 | `households/{householdId}/usage/{YYYY-MM-DD}` | Bytes uploaded that day (UTC) |
 | Storage: `households/{householdId}/clips/{clipId}.mp4` and `.jpg` | The video and its picture |

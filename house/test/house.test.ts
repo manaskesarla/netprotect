@@ -46,7 +46,7 @@ describe('files', () => {
   });
 
   it('accepts only the app message it expects', () => {
-    const message = { type: 'load', householdId: 'home_ab', plan: serialize(home()), placements: null, cameras: [], fog: null };
+    const message = { type: 'load', householdId: 'home_ab', plan: serialize(home()), placements: null, cameras: [], fog: null, weakest: null };
     const read = (change: object) => readLoadMessage(JSON.stringify({ ...message, ...change }));
     expect(read({}).plan.householdId).toBe('home_ab');
     expect(read({ plan: null }).plan.rooms).toEqual([]);

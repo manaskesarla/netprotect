@@ -102,12 +102,12 @@ service cloud.firestore {
             && request.resource.data.notAPerson is bool);
       }
 
+      function isOwner() {
+        return isMember() && get(/databases/$(database)/documents/households/$(householdId)).data.ownerId == request.auth.uid;
+      }
+
       // The house plan would help a burglar, so only the owner may read or change it.
       match /private/house {
-        function isOwner() {
-          return isMember() && get(/databases/$(database)/documents/households/$(householdId)).data.ownerId == request.auth.uid;
-        }
-
         allow read, delete: if isOwner();
         allow create, update: if isOwner()
           && request.resource.data.keys().hasOnly(['version', 'plan', 'ready', 'updatedAt', 'placements'])
@@ -116,6 +116,15 @@ service cloud.firestore {
           && request.resource.data.plan is string && request.resource.data.plan.size() <= 200000
           && request.resource.data.get('placements', '') is string
           && request.resource.data.get('placements', '').size() <= 50000;
+      }
+
+      // The weakest path shows the way in, so it too is the owner's alone.
+      match /private/weakest {
+        allow read, delete: if isOwner();
+        allow create, update: if isOwner()
+          && request.resource.data.keys().hasOnly(['version', 'result', 'updatedAt'])
+          && request.resource.data.version == 1 && request.resource.data.updatedAt is int
+          && request.resource.data.result is string && request.resource.data.result.size() <= 100000;
       }
 
       // A cloud clip. Its camera announces it; only server functions change or delete it.

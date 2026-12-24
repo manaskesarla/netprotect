@@ -36,6 +36,8 @@ export class Editor {
   selection: Selection = null;
   /** Set while the camera map is shown. Rooms can't be changed then. */
   cameras: CameraLayer | null = null;
+  /** Set while the weakest path is shown. It draws over the plan, which can't be changed then. */
+  overlay: { draw(c: CanvasRenderingContext2D, view: View): void } | null = null;
   private holding: ReturnType<CameraLayer['press']> = null;
   /** Things with mistakes, drawn in red. */
   bad = new Set<string>();
@@ -90,6 +92,8 @@ export class Editor {
 
     if (this.cameras) {
       this.holding = this.cameras.press(p, this.view, HANDLE_PX / this.view.scale);
+      this.drag = { kind: 'pan', view: this.view };
+    } else if (this.overlay) {
       this.drag = { kind: 'pan', view: this.view };
     } else if (this.tool === 'room') {
       this.drag = { kind: 'draw', from: snapCorner(plan, p) };
@@ -322,6 +326,7 @@ export class Editor {
       c.stroke();
     }
     if (this.cameras) return this.cameras.draw(c, view, text);
+    if (this.overlay) return this.overlay.draw(c, view);
     for (const room of plan.rooms) {
       const at = interiorPoint(room.polygon);
       text(room.name, at, '#fff', 14);

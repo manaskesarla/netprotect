@@ -10,6 +10,7 @@ import { bounds, distance } from './geometry';
 import { History } from './history';
 import { parseMemory, type PhoneStatus } from './fog';
 import { FogMode } from './fogMode';
+import { PathMode } from './pathMode';
 import { createHost, type Loaded } from './host';
 import { inHouse, newPlacement, parsePlacements, tidyPlacement, type Camera, type Placement } from './placement';
 import { emptyPlan, parsePlan, type Plan } from './plan';
@@ -25,7 +26,7 @@ async function start() {
   try {
     loaded = await host.load();
   } catch (error) {
-    loaded = { plan: emptyPlan(), placements: [], cameras: null, fog: null };
+    loaded = { plan: emptyPlan(), placements: [], cameras: null, fog: null, weakest: null };
     broken = `The saved plan couldn't be opened. ${(error as Error).message}`;
   }
   // Rooms and camera positions are undone together.
@@ -381,6 +382,41 @@ async function start() {
   $('resetFog').onclick = () => view3d?.reset();
   $('topFog').onclick = () => view3d?.topDown();
 
+  const path = new PathMode(
+    {
+      plan,
+      placements,
+      cameras,
+      phones: () => phones,
+      save: (result) => host.saveWeakest(result),
+      move: (next) => change(plan(), placements().map((p) => (p.deviceId === next.deviceId ? next : p))),
+      redraw: () => editor.draw(),
+      panel: $('pathPanel'),
+    },
+    loaded.weakest,
+  );
+  function pathMode(on: boolean) {
+    for (const id of ['tools2d', 'properties', 'problems']) $(id).hidden = on;
+    $('toolsPath').hidden = !on;
+    $('pathPanel').hidden = !on;
+    document.querySelector('footer')!.classList.toggle('map', on);
+    editor.select(null);
+    editor.overlay = on ? path : null;
+    say('');
+    if (on) path.start();
+    else {
+      path.stop();
+      refresh();
+    }
+    editor.fit();
+  }
+  $('weakest').onclick = () => {
+    if (!plan().rooms.length) return say('Draw a room first.');
+    if (!isReady(plan())) return say('Fix the things listed below first.');
+    pathMode(true);
+  };
+  $('leavePath').onclick = () => pathMode(false);
+
   // The toolbar.
   for (const tool of document.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
     tool.onclick = () => {
@@ -533,6 +569,7 @@ async function start() {
       refresh();
       if (editor.cameras) camera.refresh();
       fog.update();
+      path.changed();
     }
   });
   setInterval(record, 10_000);
