@@ -2,6 +2,7 @@
 import type { Better } from './better';
 import { cellAt, floorCells } from './coverage';
 import { stoppedReason, type PhoneStatus } from './fog';
+import { openingName } from './names';
 import { toScreen, type Point, type View } from './geometry';
 import type { Camera, Placement } from './placement';
 import type { Opening, Plan } from './plan';
@@ -18,6 +19,8 @@ export type PathDeps = {
   phones(): PhoneStatus[] | null | undefined;
   save(result: string): void;
   move(placement: Placement): void;
+  /** Opens the burglar simulation with the phones that count. */
+  simulate(placements: Placement[], choices: Choices): void;
   redraw(): void;
   panel: HTMLElement;
 };
@@ -115,17 +118,8 @@ export class PathMode {
     return this.deps.plan().rooms.find((r) => r.id === id)?.name ?? 'a removed room';
   }
 
-  /** "Front door", or "Window into Bedroom" for a way in that was never named. */
   private entryName(opening: Opening | undefined) {
-    if (!opening) return 'A removed way in';
-    if (!/^(door|window)_\d+$/.test(opening.id)) {
-      const words = opening.id.replaceAll('_', ' ');
-      return words[0]!.toUpperCase() + words.slice(1);
-    }
-    const room = opening.connects.find((c) => c !== 'outside')!;
-    const same = outsideOpenings(this.deps.plan()).filter((o) => o.type === opening.type && o.connects.includes(room));
-    const number = same.length > 1 ? ` ${same.findIndex((o) => o.id === opening.id) + 1}` : '';
-    return `${opening.type === 'door' ? 'Door' : 'Window'}${number} into ${this.roomName(room)}`;
+    return openingName(this.deps.plan(), opening);
   }
 
   private cameraName(id: string) {
@@ -216,7 +210,7 @@ export class PathMode {
     parts.push(element('div', 'limit', LIMIT));
 
     if (!why && !this.better) {
-      parts.push(row(button(this.saved ? 'Calculate again' : 'Find weakest path', () => this.work('routes')), button('Suggest a better layout', () => this.work('better'))));
+      parts.push(row(button(this.saved ? 'Calculate again' : 'Find weakest path', () => this.work('routes')), button('Suggest a better layout', () => this.work('better')), button('Simulate', () => this.deps.simulate(this.counted(this.current), this.choices))));
     }
     parts.push(row(element('b', '', 'Ways in'), ...ways.map((o) => tick(this.entryName(o), open.has(o.id), (on) => {
       this.choices = { ...this.choices, excluded: toggle(this.choices.excluded, o.id, !on) };

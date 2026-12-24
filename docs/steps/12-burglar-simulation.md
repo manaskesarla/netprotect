@@ -135,8 +135,8 @@ Random intruders, weapons, violence, police response or multiple people.
 
 ## Done when
 
-- [ ] The simulation exactly follows the route and times from step 11.
-- [ ] Sensors react only where they should.
-- [ ] The before and after comparison works.
-- [ ] A fix never changes the saved layout without approval.
-- [ ] The example home works offline.
+- [x] The simulation exactly follows the route and times from step 11.
+- [x] Sensors react only where they should.
+- [x] The before and after comparison works.
+- [x] A fix never changes the saved layout without approval.
+- [x] The example home works offline.

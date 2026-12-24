@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import com.netprotect.app.alerts.AlertRequests
@@ -25,12 +26,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.netprotect.app.account.AccountScreens
 import com.netprotect.app.live.LiveScreen
+import com.netprotect.app.house.ExampleScreen
 import com.netprotect.app.house.HouseScreen
 import com.netprotect.app.clips.FootageScreen
 import com.netprotect.app.clips.TimelineScreen
 import com.netprotect.app.pairing.CameraScreens
 
-enum class Screen { Start, Camera, Viewer, House, Live, Timeline, Footage }
+enum class Screen { Start, Camera, Viewer, House, Live, Timeline, Footage, Example }
 
 private val VIEWER_PAGES = setOf(Screen.House, Screen.Live, Screen.Timeline, Screen.Footage)
 
@@ -61,6 +63,7 @@ fun NetProtectApp(startAt: Screen = Screen.Start) {
                         OutlinedButton({ screen = Screen.Viewer }, Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.use_as_viewer))
                         }
+                        TextButton({ screen = Screen.Example }) { Text(stringResource(R.string.see_example)) }
                     }
                     Screen.Camera -> CameraScreens(onLeave = { screen = Screen.Start })
                     Screen.Viewer -> AccountScreens(
@@ -73,6 +76,10 @@ fun NetProtectApp(startAt: Screen = Screen.Start) {
                     Screen.Timeline -> TimelineScreen({ screen = Screen.Viewer }, Modifier.weight(1f))
                     Screen.Footage -> FootageScreen({ screen = Screen.Viewer }, Modifier.weight(1f))
                     Screen.Live -> LiveScreen({ screen = Screen.Viewer }, Modifier.weight(1f))
+                    Screen.Example -> {
+                        ExampleScreen(Modifier.weight(1f).fillMaxWidth())
+                        Button({ screen = Screen.Start }) { Text(stringResource(R.string.back)) }
+                    }
                     Screen.House -> {
                         HouseScreen(Modifier.weight(1f).fillMaxWidth())
                         Button({ screen = Screen.Viewer }) { Text(stringResource(R.string.back)) }

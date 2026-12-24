@@ -1,6 +1,7 @@
 package com.netprotect.app.house
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.net.Uri
 import android.util.Log
 import android.view.ViewGroup
@@ -82,6 +83,42 @@ private fun cameraList(phones: List<Phone>) = JSONArray(
     },
 )
 
+/** A web view that can show the app's own pages and nothing else. */
+@SuppressLint("SetJavaScriptEnabled")
+private fun localPage(context: Context): WebView {
+    val assets = WebViewAssetLoader.Builder()
+        .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
+        .build()
+    return WebView(context).apply {
+        // Without this the page gets a zero-height viewport and draws nothing.
+        layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        settings.javaScriptEnabled = true
+        settings.allowFileAccess = false
+        settings.allowContentAccess = false
+        webViewClient = object : WebViewClient() {
+            // Only the app's own files. Everything else gets an empty refusal.
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
+                assets.shouldInterceptRequest(request.url)
+                    ?: WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+        }
+    }
+}
+
+/**
+ * The made-up example home. It needs no account or internet, and the page is given no way to
+ * reach the app, so it can neither read nor save anything.
+ */
+@Composable
+fun ExampleScreen(modifier: Modifier = Modifier) {
+    AndroidView(
+        modifier = modifier.clipToBounds(),
+        factory = { localPage(it).apply { loadUrl("$HOUSE_URL#demo") } },
+        onRelease = { it.destroy() },
+    )
+}
+
 /** The house builder, for a signed-in member of a household. */
 @Composable
 fun HouseScreen(modifier: Modifier = Modifier, account: AccountViewModel = viewModel()) {
@@ -136,23 +173,7 @@ private fun HousePage(householdId: String, account: AccountViewModel, modifier: 
             AndroidView(
                 modifier = Modifier.weight(1f).clipToBounds(),
                 factory = { viewContext ->
-                    val assets = WebViewAssetLoader.Builder()
-                        .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(viewContext))
-                        .build()
-                    WebView(viewContext).apply {
-                        // Without this the page gets a zero-height viewport and draws nothing.
-                        layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
-                        settings.javaScriptEnabled = true
-                        settings.allowFileAccess = false
-                        settings.allowContentAccess = false
-                        webViewClient = object : WebViewClient() {
-                            // Only the app's own files. Everything else gets an empty refusal.
-                            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
-                                assets.shouldInterceptRequest(request.url)
-                                    ?: WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
-
-                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
-                        }
+                    localPage(viewContext).apply {
                         webChromeClient = object : WebChromeClient() {
                             override fun onShowFileChooser(
                                 view: WebView,

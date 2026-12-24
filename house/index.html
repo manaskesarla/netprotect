@@ -39,6 +39,19 @@
       .over > div { background: #1d2734; border-radius: 10px; padding: 16px; max-width: 320px; max-height: 80%; overflow: auto; }
       .over button { margin: 4px 4px 0 0; }
       #error { padding: 16px; }
+      #sim { position: fixed; inset: 0; z-index: 1; background: #10151c; display: flex; flex-direction: column; }
+      #sim nav { align-items: center; }
+      #sim .stages { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+      #sim .stage { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+      #sim .tag { position: absolute; left: 6px; top: 6px; background: #1d2734; border-radius: 6px; padding: 2px 8px; font-weight: bold; }
+      /* Side by side on a computer, one above the other on a phone. */
+      @media (min-width: 800px) { #sim .stages { flex-direction: row; } }
+      #sim .panel { padding: 6px; max-height: 45%; overflow: auto; }
+      #sim .panel > * { margin-bottom: 4px; }
+      #sim input[type="range"] { width: 100%; border: 0; padding: 0; }
+      #sim .banner { border: 2px solid #ffd166; border-radius: 6px; padding: 4px 8px; font-weight: bold; }
+      #sim .limit { opacity: 0.7; }
+      #sim td, #sim th { padding: 2px 10px 2px 0; text-align: left; }
     </style>
   </head>
   <body>
@@ -104,11 +117,14 @@
       <div id="problems"></div>
     </footer>
 
+    <div id="sim" hidden></div>
+
     <div id="menuBox" class="over" hidden>
       <div>
         <div class="row"><label>Wall height (m) <input id="wallHeight" type="number" step="0.1" min="1.8" max="6" /></label></div>
         <button id="new">New house</button>
         <button id="example">Example house</button>
+        <button id="simExample">Example simulation</button>
         <button id="import">Open a file</button>
         <button id="export">Save a file</button>
         <button id="help">How to draw</button>

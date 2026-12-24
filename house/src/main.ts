@@ -11,6 +11,8 @@ import { History } from './history';
 import { parseMemory, type PhoneStatus } from './fog';
 import { FogMode } from './fogMode';
 import { PathMode } from './pathMode';
+import { exampleHome } from './demo';
+import { SimMode } from './simMode';
 import { createHost, type Loaded } from './host';
 import { inHouse, newPlacement, parsePlacements, tidyPlacement, type Camera, type Placement } from './placement';
 import { emptyPlan, parsePlan, type Plan } from './plan';
@@ -20,6 +22,15 @@ import { View3d } from './view3d';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 async function start() {
+  const sim = new SimMode($('sim'));
+  // The example home on its own: no account, nothing loaded or saved.
+  if (location.hash === '#demo') {
+    for (const id of ['tools2d']) $(id).hidden = true;
+    sim.example(exampleHome(null));
+    addEventListener('resize', () => sim.resize());
+    document.body.dataset.ready = 'true';
+    return;
+  }
   const host = createHost();
   let loaded: Loaded;
   let broken = '';
@@ -390,6 +401,19 @@ async function start() {
       phones: () => phones,
       save: (result) => host.saveWeakest(result),
       move: (next) => change(plan(), placements().map((p) => (p.deviceId === next.deviceId ? next : p))),
+      simulate: (counted, choices) =>
+        sim.open({
+          plan: plan(),
+          placements: counted,
+          choices,
+          name: (id) => cameras().find((c) => c.id === id)?.name ?? 'A sensor',
+          use: (next) => {
+            change(plan(), placements().map((p) => (p.deviceId === next.deviceId ? next : p)));
+            path.changed();
+          },
+          example: false,
+          close: () => editor.draw(),
+        }),
       redraw: () => editor.draw(),
       panel: $('pathPanel'),
     },
@@ -521,6 +545,10 @@ async function start() {
     open('helpBox', false);
     useExample();
   };
+  $('simExample').onclick = () => {
+    open('menuBox', false);
+    sim.example(exampleHome(() => editor.draw()));
+  };
   $('help').onclick = () => {
     open('menuBox', false);
     open('helpBox', true);
@@ -553,6 +581,7 @@ async function start() {
   const resize = () => {
     editor.draw();
     view3d?.resize();
+    sim.resize();
   };
   addEventListener('resize', resize);
   if ('ResizeObserver' in window) new ResizeObserver(resize).observe(document.querySelector('main')!);

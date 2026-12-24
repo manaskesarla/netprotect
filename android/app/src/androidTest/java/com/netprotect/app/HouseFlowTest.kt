@@ -92,6 +92,20 @@ class HouseFlowTest {
     private fun pageReady() = until("the page loads its plan") { js("document.body.dataset.ready === 'true'") == "true" }
 
     @Test
+    fun theExampleHomeRunsWithoutSigningIn() {
+        compose.tap("See an example home")
+        pageReady()
+        fun sim(text: String) = js("document.getElementById('sim').textContent.includes('$text')") == "true"
+        assertTrue(sim("Example home (made up)"))
+        fun press(name: String) = js("[...document.querySelectorAll('#sim button')].find((b) => b.textContent === '$name').click()")
+        press("Fix this route")
+        until("the fix is compared with the current layout") { sim("Weakest path score") }
+        press("Use this layout")
+        until("the example takes the new layout") { sim("now uses the new layout") }
+        assertNull(HouseStore(context).read("home_01"))
+    }
+
+    @Test
     fun theOwnerDrawsAHouseThatIsSavedAndShared() {
         assumeTrue("This WebView is too old", WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
         val email = "house${System.currentTimeMillis()}@example.com"
@@ -182,6 +196,9 @@ class HouseFlowTest {
             await(weakest.get(Source.SERVER)).getString("result") == store.readWeakest(household)
         }
         assertEquals(1, JSONObject(store.readWeakest(household)!!).getJSONArray("routes").length())
+        js("[...document.querySelectorAll('#pathPanel button')].find((b) => b.textContent === 'Simulate').click()")
+        until("the route is simulated") { js("document.querySelectorAll('#sim canvas').length") == "1" }
+        js("[...document.querySelectorAll('#sim button')].find((b) => b.textContent === 'Close').click()")
         click("leavePath")
 
         // A phone without its own copy gets the household's.
