@@ -1,5 +1,10 @@
 package com.netprotect.app.clips
 
+import org.json.JSONObject
+import org.json.JSONArray
+import com.netprotect.app.house.Replay
+import com.netprotect.app.house.HouseScreen
+import androidx.compose.runtime.mutableLongStateOf
 import android.app.DatePickerDialog
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -123,6 +128,10 @@ fun TimelineScreen(onLeave: () -> Unit, modifier: Modifier = Modifier, account: 
     var playing by remember { mutableStateOf<File?>(null) }
     var fullScreen by remember { mutableStateOf(false) }
     var fetching by remember { mutableStateOf(false) }
+    /** The saved positions shown beside the video, for a 3D replay. */
+    var track by remember { mutableStateOf<String?>(null) }
+    var clipFrom by remember { mutableLongStateOf(0) }
+    var position by remember { mutableLongStateOf(0) }
     var deleting by remember { mutableStateOf<CloudClip?>(null) }
     var usage by remember { mutableStateOf<String?>(null) }
     var limitReached by remember { mutableStateOf(false) }
@@ -182,10 +191,22 @@ fun TimelineScreen(onLeave: () -> Unit, modifier: Modifier = Modifier, account: 
         }
     }
 
-    fun play(clip: CloudClip) {
+    fun play(clip: CloudClip, in3d: Boolean = false) {
         fetching = true
         problem = null
+        track = null
+        clipFrom = clip.startedAtMs
+        position = 0
         scope.launch {
+            if (in3d) {
+                track = runCatching { replayMessage(household.collection("tracks").document(clip.eventId).get().await()) }
+                    .getOrNull()
+                if (track == null) {
+                    problem = "There is no 3D replay for this event."
+                    fetching = false
+                    return@launch
+                }
+            }
             val file = File(downloads(context), (if (clip.sealed) OPENED else "") + "${clip.id}.mp4")
             try {
                 if (clip.sealed) {
@@ -224,7 +245,14 @@ fun TimelineScreen(onLeave: () -> Unit, modifier: Modifier = Modifier, account: 
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         playing?.let { file ->
-            VideoPlayer(file, { fullScreen = it }, Modifier.weight(1f).fillMaxWidth())
+            val replay = track
+            VideoPlayer(
+                file, { fullScreen = it }, Modifier.weight(1f).fillMaxWidth(),
+                onPosition = if (replay == null) null else { at -> position = at },
+            )
+            if (replay != null && !fullScreen) {
+                HouseScreen(Modifier.weight(1f).fillMaxWidth(), replay = remember(replay) { Replay(replay) { clipFrom + position } })
+            }
             if (!fullScreen) Button(::close, Modifier.fillMaxWidth()) { Text("Close video") }
             return@Column
         }
@@ -270,6 +298,9 @@ fun TimelineScreen(onLeave: () -> Unit, modifier: Modifier = Modifier, account: 
                                     Text("${clip.seconds.toInt()} s" + (words?.let { " · $it" } ?: ""))
                                     Row {
                                         if (state == null) TextButton({ play(clip) }, enabled = !fetching) { Text("Play") }
+                                        if (state == null && entry.type == "person") {
+                                            TextButton({ play(clip, in3d = true) }, enabled = !fetching) { Text("3D replay") }
+                                        }
                                         TextButton({ deleting = clip }) { Text("Delete") }
                                     }
                                 }
@@ -320,6 +351,15 @@ private fun cloudClip(record: DocumentSnapshot) = CloudClip(
 )
 
 private const val OPENED = "opened_"
+
+/** A saved track as the message the 3D page takes, with real times. Null if there is none. */
+private fun replayMessage(record: DocumentSnapshot): String? {
+    val startedAt = record.getTimestamp("startedAt")?.toDate()?.time ?: return null
+    val samples = JSONArray(record.getString("samples") ?: return null)
+    for (i in 0 until samples.length()) samples.getJSONArray(i).let { it.put(0, startedAt + it.getLong(0)) }
+    return JSONObject().put("type", "replay").put("deviceId", record.getString("deviceId"))
+        .put("width", record.getLong("width")).put("height", record.getLong("height")).put("samples", samples).toString()
+}
 
 /** Downloads a sealed copy, fetches its key and writes a video this phone can play. */
 private suspend fun openSealed(

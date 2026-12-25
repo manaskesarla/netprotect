@@ -137,3 +137,5 @@ Face recognition, body scanning, several floors or realistic 3D people.
 - [ ] Movement appears within 2 seconds.
 - [ ] Hidden or uncertain people aren't given false exact positions.
 - [ ] A saved event can be replayed in 3D.
+
+Built, but none of these is checked yet: they need real phones. See [the results](../results/live-3d.md).

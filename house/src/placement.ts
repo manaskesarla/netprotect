@@ -13,10 +13,28 @@ export type Placement = {
   verticalFov: number;
   rangeMetres: number;
   openingId: string | null;
+  calibration?: Calibration;
 };
 
+/** Four floor points marked in the camera's picture and on the plan, with what they were marked on. */
+export type Calibration = {
+  /** Parts of the picture's width and height. */
+  picture: Point[];
+  floor: Point[];
+  width: number;
+  height: number;
+  /** How the phone was placed at the time. */
+  pose: { position: Point; height: number; yaw: number; pitch: number };
+  at: number;
+};
+
+const isPoint = (p: unknown): p is Point => Array.isArray(p) && p.length === 2 && p.every((n) => Number.isFinite(n));
+const isCalibration = (c: Calibration) =>
+  [c?.picture, c?.floor].every((list) => Array.isArray(list) && list.length === 4 && list.every(isPoint)) &&
+  [c.width, c.height, c.at, c.pose?.height, c.pose?.yaw, c.pose?.pitch].every((n) => Number.isFinite(n)) && isPoint(c.pose.position);
+
 /** A phone that can be placed. The app knows its lens; a browser doesn't. */
-export type Camera = { id: string; name: string; horizontalFov?: number; verticalFov?: number };
+export type Camera = { id: string; name: string; horizontalFov?: number; verticalFov?: number; movedAt?: number };
 
 export const DEFAULT_FOV = { horizontal: 65, vertical: 50 };
 /** Closer to a wall than this counts as inside it. */
@@ -108,7 +126,8 @@ const KEYS = ['version', 'deviceId', 'position', 'openingId', ...NUMBERS];
 export function parsePlacements(source: string): Placement[] {
   const data = JSON.parse(source) as unknown;
   const sound = (p: Record<string, unknown>) =>
-    Object.keys(p).every((key) => KEYS.includes(key)) &&
+    Object.keys(p).every((key) => KEYS.includes(key) || key === 'calibration') &&
+    (p.calibration === undefined || isCalibration(p.calibration as Calibration)) &&
     p.version === 1 &&
     typeof p.deviceId === 'string' && /^dev_[a-z0-9_]+$/.test(p.deviceId) &&
     Array.isArray(p.position) && p.position.length === 2 && p.position.every((n) => Number.isFinite(n)) &&

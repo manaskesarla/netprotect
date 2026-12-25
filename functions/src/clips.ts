@@ -144,6 +144,9 @@ export const cleanClips = onSchedule('every 60 minutes', async () => {
   // Black box keys outlive the clips they open by a couple of days.
   const keys = await getFirestore().collectionGroup('keys').where('expiresAt', '<', Timestamp.now()).limit(400).get();
   await Promise.all(keys.docs.map((key) => key.ref.delete()));
+  // Saved positions go when the video of their event would.
+  const tracks = await getFirestore().collectionGroup('tracks').where('expiresAt', '<', Timestamp.now()).limit(400).get();
+  await Promise.all(tracks.docs.map((track) => track.ref.delete()));
   const old = await getFirestore().collectionGroup('clips').where('expiresAt', '<', Timestamp.now()).limit(400).get();
   for (const clip of old.docs) {
     try {

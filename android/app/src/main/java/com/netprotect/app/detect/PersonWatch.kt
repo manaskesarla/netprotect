@@ -19,6 +19,7 @@ import java.util.concurrent.Executors
 
 private const val TAG = "PersonWatch"
 private const val FAILURES_BEFORE_PAUSE = 3
+private const val TRACK_KEPT_MS = 7 * 24 * 60 * 60 * 1000L
 
 enum class Detection(val wireName: String) { Off("off"), On("on"), Paused("paused") }
 
@@ -41,6 +42,8 @@ class PersonWatch private constructor(private val context: Context, private val 
     @Volatile private var interested = false
     @Volatile private var closed = false
     private var failures = 0
+    private var track: Track? = null
+    private var looked = 0L
 
     private fun load() = worker.execute {
         try {
@@ -58,7 +61,9 @@ class PersonWatch private constructor(private val context: Context, private val 
         if (closed || finder == null) return
         val now = SystemClock.elapsedRealtime()
         val slow = PhoneHealth.current.value.state >= HealthState.Hot
-        if (!schedule.due(now, { greyFrame(image) }, sensitivity, interested, slow) || busy) return
+        val wanted = Sightings.listeners.isNotEmpty() && now - looked >= Sightings.EVERY_MS
+        if (!(schedule.due(now, { greyFrame(image) }, sensitivity, interested, slow) || wanted) || busy) return
+        looked = now
         busy = true
         schedule.checked(now)
         val picture = runCatching { image.toBitmap() }.getOrNull()
@@ -72,8 +77,12 @@ class PersonWatch private constructor(private val context: Context, private val 
         try {
             val model = finder ?: return
             val upright = turn(checkNotNull(picture) { "The frame could not be read" }, rotation)
-            val score = model.find(upright).map { it.score }.filter { it >= sensitivity.confidence }.maxOrNull()
-            tracker.add(atMs, score)?.let(::report)
+            val found = model.find(upright).filter { it.score >= sensitivity.confidence }
+            Sightings.listeners.forEach { it(Sight(atMs, found, upright)) }
+            val change = tracker.add(atMs, found.maxOfOrNull { it.score })
+            if (change is Change.Started) track = Track(change.visit.startedAtMs)
+            track?.add(atMs, found, upright.width, upright.height)
+            change?.let(::report)
             interested = tracker.interested
             failures = 0
             current.value = Detection.On
@@ -86,6 +95,10 @@ class PersonWatch private constructor(private val context: Context, private val 
     }
 
     private fun report(change: Change) {
+        if (change is Change.Ended) {
+            track?.takeUnless { it.isEmpty }?.let { events.saveTrack(change.visit, it) }
+            track = null
+        }
         events.save(change)
         onVisit(change)
     }
@@ -138,6 +151,7 @@ class PersonEvents(context: Context, private val backend: Backend) {
     private var household = saved.getString("householdId", null)
     private var device = saved.getString("deviceId", null)
     private val waiting = mutableListOf<Change>()
+    private val waitingTracks = mutableListOf<Pair<Visit, Track>>()
 
     init {
         // Remembered, so that an event seen while offline doesn't depend on a fresh sign-in.
@@ -148,6 +162,8 @@ class PersonEvents(context: Context, private val backend: Backend) {
                 saved.edit().putString("householdId", household).putString("deviceId", device).apply()
                 waiting.forEach(::write)
                 waiting.clear()
+                waitingTracks.forEach { (visit, track) -> write(visit, track) }
+                waitingTracks.clear()
             }
         }
     }
@@ -155,6 +171,27 @@ class PersonEvents(context: Context, private val backend: Backend) {
     @Synchronized
     fun save(change: Change) {
         if (household == null || device == null) waiting += change else write(change)
+    }
+
+    @Synchronized
+    fun saveTrack(visit: Visit, track: Track) {
+        if (household == null || device == null) waitingTracks += visit to track else write(visit, track)
+    }
+
+    /** Kept no longer than the event's video. */
+    private fun write(visit: Visit, track: Track) {
+        backend.db.document("households/$household/tracks/${visit.id}").set(
+            mapOf(
+                "version" to 1,
+                "eventId" to visit.id,
+                "deviceId" to device,
+                "startedAt" to Timestamp(Date(visit.startedAtMs)),
+                "expiresAt" to Timestamp(Date(visit.startedAtMs + TRACK_KEPT_MS)),
+                "width" to track.width,
+                "height" to track.height,
+                "samples" to track.json(),
+            ),
+        ).addOnFailureListener { Log.w(TAG, "The server refused the track of ${visit.id}", it) }
     }
 
     private fun write(change: Change) {

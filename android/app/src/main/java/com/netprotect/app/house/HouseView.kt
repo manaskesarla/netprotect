@@ -1,5 +1,11 @@
 package com.netprotect.app.house
 
+import com.netprotect.app.live.PositionsSession
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
@@ -58,11 +64,12 @@ private const val ORIGIN = "https://appassets.androidplatform.net"
 const val HOUSE_URL = "$ORIGIN/assets/house/index.html"
 
 private const val COMBINE_MS = 1_000L
+private const val RETRY_MS = 5_000L
 
 /** How each camera phone is, for the fog view. */
 private fun healthMessage(account: AccountViewModel): String {
     val cameras = account.phones.filter { it.role == PhoneJob.Camera.wireName }
-    val phones = cameraList(account.phones)
+    val phones = cameraList(account)
     cameras.forEachIndexed { i, phone ->
         val health = phone.health?.let {
             JSONObject().put("recording", it.recording).put("healthState", it.state.wireName)
@@ -77,12 +84,18 @@ private fun healthMessage(account: AccountViewModel): String {
 }
 
 /** The camera phones the page may place, with their angles of view if they have reported them. */
-private fun cameraList(phones: List<Phone>) = JSONArray(
-    phones.filter { it.role == PhoneJob.Camera.wireName }.map {
-        JSONObject().put("id", it.id).put("name", it.name)
-            .putOpt("horizontalFov", it.health?.horizontalFov).putOpt("verticalFov", it.health?.verticalFov)
+private fun cameraList(account: AccountViewModel) = JSONArray(
+    account.phones.filter { it.role == PhoneJob.Camera.wireName }.map { phone ->
+        // A phone that has been moved since it was calibrated no longer knows where people stand.
+        val moved = account.events.filter { it.deviceId == phone.id && it.type == "tamper" && it.reason in MOVED }
+            .maxOfOrNull { it.startedAtMs }
+        JSONObject().put("id", phone.id).put("name", phone.name)
+            .putOpt("horizontalFov", phone.health?.horizontalFov).putOpt("verticalFov", phone.health?.verticalFov)
+            .putOpt("movedAt", moved)
     },
 )
+
+private val MOVED = setOf("moved", "power_and_movement")
 
 /** The vibration phones, which the page fixes to doors and windows. */
 private fun sensorList(account: AccountViewModel) = JSONArray(
@@ -135,22 +148,36 @@ fun ExampleScreen(modifier: Modifier = Modifier) {
     )
 }
 
+/** A saved event to show in the house, and the moment the video beside it is at. */
+class Replay(val message: String, val atMs: () -> Long)
+
 /** The house builder, for a signed-in member of a household. */
 @Composable
-fun HouseScreen(modifier: Modifier = Modifier, account: AccountViewModel = viewModel()) {
+fun HouseScreen(
+    modifier: Modifier = Modifier,
+    onOpenCamera: (String) -> Unit = {},
+    replay: Replay? = null,
+    account: AccountViewModel = viewModel(),
+) {
     val home = account.state as? AccountState.Home
     if (home == null) {
         CircularProgressIndicator()
     } else if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
         Text("Update Android System WebView to use the house plan.", modifier, textAlign = TextAlign.Center)
     } else {
-        HousePage(home.householdId, account, modifier)
+        HousePage(home.householdId, account, onOpenCamera, replay, modifier)
     }
 }
 
 @SuppressLint("SetJavaScriptEnabled", "RequiresFeature")
 @Composable
-private fun HousePage(householdId: String, account: AccountViewModel, modifier: Modifier) {
+private fun HousePage(
+    householdId: String,
+    account: AccountViewModel,
+    onOpenCamera: (String) -> Unit,
+    replay: Replay?,
+    modifier: Modifier,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val plans = remember(householdId) {
@@ -159,6 +186,50 @@ private fun HousePage(householdId: String, account: AccountViewModel, modifier: 
     var watching by remember { mutableStateOf<Job?>(null) }
     var failed by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
+
+    // Sessions with the cameras: where people are now, and pictures for calibration.
+    var page by remember { mutableStateOf<((String) -> Unit)?>(null) }
+    var positions by remember { mutableStateOf(false) }
+    val stills = remember(householdId) { mutableMapOf<String, PositionsSession>() }
+    fun session(deviceId: String, wantStill: Boolean, onSight: (JSONObject) -> Unit, onStill: (JSONObject) -> Unit, onFailed: () -> Unit) =
+        PositionsSession(
+            context.applicationContext, createBackend(context), householdId, deviceId, wantStill, onSight, onStill,
+        ) { onFailed() }
+    // Ends as soon as the owner looks elsewhere, so the cameras stop sending.
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(positions, owner) {
+        if (!positions) return@LaunchedEffect
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val running = mutableMapOf<String, PositionsSession>()
+            try {
+                while (true) {
+                    // A camera that couldn't be reached is asked again.
+                    account.phones.filter { it.role == PhoneJob.Camera.wireName && it.id !in running }.forEach { phone ->
+                        running[phone.id] = session(
+                            phone.id, false, { page?.invoke(it.toString()) }, {},
+                            { running.remove(phone.id) },
+                        ).also { it.start() }
+                    }
+                    delay(RETRY_MS)
+                }
+            } finally {
+                running.values.toList().forEach { it.close() }
+            }
+        }
+    }
+    DisposableEffect(householdId) { onDispose { stills.values.toList().forEach { it.close() } } }
+
+    fun takeStill(deviceId: String) {
+        fun done(answer: String) {
+            stills.remove(deviceId)?.close()
+            page?.invoke(answer)
+        }
+        stills.remove(deviceId)?.close()
+        stills[deviceId] = session(
+            deviceId, true, {}, { done(it.toString()) },
+            { done(JSONObject().put("type", "still").put("deviceId", deviceId).put("image", JSONObject.NULL).toString()) },
+        ).also { it.start() }
+    }
 
     // "Open a file" and "Save a file" use the phone's own file screens.
     var chosen by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
@@ -212,7 +283,7 @@ private fun HousePage(householdId: String, account: AccountViewModel, modifier: 
                                         val answer = JSONObject().put("type", "load").put("householdId", householdId)
                                             .put("plan", saved?.plan ?: JSONObject.NULL)
                                             .put("placements", saved?.placements ?: JSONObject.NULL)
-                                            .put("cameras", cameraList(account.phones))
+                                            .put("cameras", cameraList(account))
                                             .put("sensors", sensorList(account))
                                             .put("fog", HouseStore(context.applicationContext).readFog(householdId) ?: JSONObject.NULL)
                                             .put("weakest", plans.loadWeakest() ?: JSONObject.NULL)
@@ -229,6 +300,15 @@ private fun HousePage(householdId: String, account: AccountViewModel, modifier: 
                                 }
                                 is PageMessage.Fog -> HouseStore(context.applicationContext).writeFog(householdId, request.memory)
                                 is PageMessage.Weakest -> plans.saveWeakest(request.result)
+                                is PageMessage.Positions -> {
+                                    page = reply::postMessage
+                                    positions = request.on
+                                }
+                                is PageMessage.Still -> {
+                                    page = reply::postMessage
+                                    takeStill(request.deviceId)
+                                }
+                                is PageMessage.Open -> onOpenCamera(request.deviceId)
                                 PageMessage.Watch -> {
                                     watching?.cancel()
                                     watching = scope.launch {
@@ -236,6 +316,14 @@ private fun HousePage(householdId: String, account: AccountViewModel, modifier: 
                                             snapshotFlow { healthMessage(account) }.conflate().collect {
                                                 reply.postMessage(it)
                                                 delay(COMBINE_MS) // Quick changes arrive together.
+                                            }
+                                        }
+                                        if (replay != null) launch {
+                                            // Health first: it says which phones have been moved.
+                                            reply.postMessage(healthMessage(account))
+                                            reply.postMessage(replay.message)
+                                            snapshotFlow(replay.atMs).collect {
+                                                reply.postMessage(JSONObject().put("type", "clock").put("at", it).toString())
                                             }
                                         }
                                         plans.changes().collect {

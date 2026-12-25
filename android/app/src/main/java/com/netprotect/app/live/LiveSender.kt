@@ -106,6 +106,9 @@ class LiveSender private constructor(private val context: Context, private val b
         /** Set for a viewer of older footage, who gets files instead of the camera's frames. */
         private var footage: FootageServer? = null
         private val older = record.getString("kind") == "recordings"
+        /** Set for a viewer of the 3D house, who gets only where people are. */
+        private var positions: PositionsServer? = null
+        private val wantsPositions = record.getString("kind") == "positions"
         private var counted = false
         private var sending: Quality? = null
         private var answered = false
@@ -138,6 +141,8 @@ class LiveSender private constructor(private val context: Context, private val b
             connection = peer
             if (older) {
                 footage = FootageServer(context, peer.createDataChannel("recordings", DataChannel.Init()))
+            } else if (wantsPositions) {
+                positions = PositionsServer(peer.createDataChannel("positions", DataChannel.Init()))
             } else {
                 val factory = Rtc.factory(context)
                 val video = factory.createVideoSource(false)
@@ -237,6 +242,8 @@ class LiveSender private constructor(private val context: Context, private val b
             if (counted) watching.value -= 1
             footage?.close()
             footage = null
+            positions?.close()
+            positions = null
             connection?.dispose()
             track?.dispose()
             video?.dispose()

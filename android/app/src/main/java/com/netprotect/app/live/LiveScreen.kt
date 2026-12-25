@@ -60,7 +60,13 @@ import java.util.Date
 
 /** All cameras in a grid; tapping one shows it alone in higher quality and pauses the others. */
 @Composable
-fun LiveScreen(onLeave: () -> Unit, modifier: Modifier = Modifier, account: AccountViewModel = viewModel()) {
+fun LiveScreen(
+    onLeave: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** A camera to show alone straight away. */
+    first: String? = null,
+    account: AccountViewModel = viewModel(),
+) {
     val home = account.state as? AccountState.Home
     if (home == null) {
         CircularProgressIndicator()
@@ -80,7 +86,7 @@ fun LiveScreen(onLeave: () -> Unit, modifier: Modifier = Modifier, account: Acco
     }
 
     val cameras = account.phones.filter { it.role == Job.Camera.wireName }.take(PHONE_LIMIT)
-    var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openId by rememberSaveable { mutableStateOf(first) }
     val open = cameras.firstOrNull { it.id == openId }
     var whole by rememberSaveable { mutableStateOf(true) }
     var fullScreen by rememberSaveable { mutableStateOf(false) }

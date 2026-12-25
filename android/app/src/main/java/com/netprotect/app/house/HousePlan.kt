@@ -34,6 +34,12 @@ sealed interface PageMessage {
     data class Weakest(val result: String) : PageMessage
     /** The page is ready for phone health and for changes made on another phone. */
     data object Watch : PageMessage
+    /** The 3D view wants, or no longer wants, to know where people are now. */
+    data class Positions(val on: Boolean) : PageMessage
+    /** One picture from a camera, for calibration. */
+    data class Still(val deviceId: String) : PageMessage
+    /** A figure was tapped: open that camera's live view. */
+    data class Open(val deviceId: String) : PageMessage
 }
 
 /** Null for anything that isn't exactly an expected message about this household. */
@@ -50,6 +56,9 @@ fun pageMessage(data: String?, householdId: String): PageMessage? {
             }
             "export" -> plan()?.let(PageMessage::Export)
             "watch" -> PageMessage.Watch
+            "positions" -> PageMessage.Positions(message.getBoolean("on"))
+            "still" -> deviceId(message)?.let(PageMessage::Still)
+            "open" -> deviceId(message)?.let(PageMessage::Open)
             "fog" -> message.getString("memory")
                 .takeIf { it.length <= MAX_FOG_CHARACTERS && JSONObject(it).has("seen") }?.let(PageMessage::Fog)
             "weakest" -> message.getString("result")
@@ -60,6 +69,8 @@ fun pageMessage(data: String?, householdId: String): PageMessage? {
         null
     }
 }
+
+private fun deviceId(message: JSONObject) = message.getString("deviceId").takeIf { it.matches(Regex("dev_[a-z0-9_]+")) }
 
 private fun isPlanFor(text: String, householdId: String): Boolean {
     if (text.length > MAX_CHARACTERS) return false

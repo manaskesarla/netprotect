@@ -1,8 +1,12 @@
 /** The 3D view. It draws a new frame only when something changes, to save battery. */
-import { Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, SphereGeometry, Vector2, WebGLRenderer } from 'three';
+import {
+  BufferGeometry, CapsuleGeometry, ConeGeometry, DoubleSide, Group, Line, LineBasicMaterial, Material, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, PerspectiveCamera, Raycaster, Shape, ShapeGeometry, SphereGeometry, Vector2, Vector3, WebGLRenderer,
+} from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { centre, type Point } from './geometry';
 import type { Cell, Coverage } from './coverage';
+import type { Figure } from './people';
 import type { Placement } from './placement';
 import type { Plan } from './plan';
 import { addCoverage, addFog, buildHouse, disposeHouse, fadeWalls, highlight, type House, type Shade } from './scene';
@@ -20,6 +24,8 @@ export class View3d {
   private fading = 0;
   private sensors: { mesh: Mesh; pulseUntil: number }[] = [];
   private pulsing = 0;
+  private people: Group | null = null;
+  private picked: (id: string) => void = () => {};
 
   constructor(private readonly holder: HTMLElement, private tapped: (room: string | null, point: Point | null) => void) {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -46,6 +52,7 @@ export class View3d {
     else keepView = false;
     this.plan = plan;
     this.sensors = [];
+    this.people = null;
     this.chosen = null;
     this.house = buildHouse(plan);
     addCoverage(this.house, coverage, placements);
@@ -100,12 +107,66 @@ export class View3d {
     step();
   }
 
+  onPick(picked: (id: string) => void) {
+    this.picked = picked;
+  }
+
+  /** Simple figures with no face, with a short trail. A room is lit when the exact place is unknown. */
+  setPeople(figures: Figure[], plan: Plan) {
+    if (!this.house) return;
+    if (this.people) {
+      this.house.scene.remove(this.people);
+      this.people.traverse((o) => {
+        if (o instanceof Mesh || o instanceof Line) {
+          o.geometry.dispose();
+          (o.material as Material).dispose();
+        }
+      });
+    }
+    this.people = new Group();
+    for (const f of figures) {
+      // Less sure means fainter.
+      const material = () => new MeshStandardMaterial({ color: 0xff7a45, transparent: true, opacity: 0.35 + 0.65 * f.confidence });
+      if (!f.position) {
+        const room = plan.rooms.find((r) => r.id === f.roomId);
+        if (!room) continue;
+        const floor = new Mesh(new ShapeGeometry(new Shape(room.polygon.map(([x, y]) => new Vector2(x, y)))),
+          new MeshBasicMaterial({ color: 0xff7a45, transparent: true, opacity: 0.35, side: DoubleSide, depthWrite: false }));
+        floor.rotation.x = Math.PI / 2;
+        floor.position.y = 0.02;
+        this.people.add(floor);
+        continue;
+      }
+      const figure = new Group();
+      const body = new Mesh(new CapsuleGeometry(0.18, 0.8, 4, 12), material());
+      body.position.y = 0.6;
+      const head = new Mesh(new SphereGeometry(0.16, 16, 12), material());
+      head.position.y = 1.35;
+      figure.add(body, head);
+      if (f.heading !== null) {
+        const nose = new Mesh(new ConeGeometry(0.07, 0.2, 8), material());
+        nose.rotation.z = -Math.PI / 2;
+        nose.position.set(0.22, 1.35, 0);
+        figure.add(nose);
+        figure.rotation.y = (-f.heading * Math.PI) / 180;
+      }
+      figure.position.set(f.position[0], 0, f.position[1]);
+      figure.traverse((o) => (o.userData.figureId = f.id));
+      const trail = new Line(new BufferGeometry().setFromPoints(f.trail.map(([x, y]) => new Vector3(x, 0.05, y))), new LineBasicMaterial({ color: 0xff7a45 }));
+      this.people.add(figure, trail);
+    }
+    this.house.scene.add(this.people);
+    this.draw();
+  }
+
   private tap(x: number, y: number) {
     if (!this.house) return;
     const box = this.renderer.domElement.getBoundingClientRect();
     const at = new Vector2(((x - box.left) / box.width) * 2 - 1, -((y - box.top) / box.height) * 2 + 1);
     const ray = new Raycaster();
     ray.setFromCamera(at, this.camera);
+    const person = this.people && ray.intersectObjects(this.people.children, true).find((h) => h.object.userData.figureId);
+    if (person) return this.picked(person.object.userData.figureId as string);
     const hit = ray.intersectObjects(this.house.floors)[0];
     this.chosen = (hit?.object.userData.roomId as string) ?? null;
     if (!this.fog) highlight(this.house, this.chosen);

@@ -27,7 +27,7 @@ async function memberHousehold(uid: string): Promise<string> {
 export const requestLiveView = onCall(async (request) => {
   const uid = requireUser(request.auth);
   const { deviceId, quality, kind = 'live' } = request.data ?? {};
-  if (kind !== 'live' && kind !== 'recordings') throw new HttpsError('invalid-argument', 'Unknown request.');
+  if (kind !== 'live' && kind !== 'recordings' && kind !== 'positions') throw new HttpsError('invalid-argument', 'Unknown request.');
   if (typeof deviceId !== 'string' || !/^dev_[a-z0-9_]+$/.test(deviceId)) {
     throw new HttpsError('invalid-argument', 'Unknown phone.');
   }

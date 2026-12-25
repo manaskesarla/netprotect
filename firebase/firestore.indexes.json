@@ -63,6 +63,14 @@
   ],
   "fieldOverrides": [
     {
+      "collectionGroup": "tracks",
+      "fieldPath": "expiresAt",
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
+      ]
+    },
+    {
       "collectionGroup": "keys",
       "fieldPath": "expiresAt",
       "indexes": [

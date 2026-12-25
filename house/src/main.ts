@@ -16,6 +16,9 @@ import { PathMode } from './pathMode';
 import { exampleHome } from './demo';
 import { SimMode } from './simMode';
 import { createHost, type Loaded } from './host';
+import { calibrate, pretendStill, type Still } from './calibrate';
+import { Living } from './living';
+import { outOfDate } from './people';
 import { inHouse, newPlacement, parsePlacements, tidyPlacement, type Camera, type Placement } from './placement';
 import { emptyPlan, parsePlan, type Plan } from './plan';
 import { findProblems, isReady } from './problems';
@@ -263,6 +266,29 @@ async function start() {
     }
   }
 
+  /** When a camera phone last felt itself being moved. */
+  const movedAt = (id: string) => loaded.cameras?.find((c) => c.id === id)?.movedAt ?? null;
+
+  /** The camera whose picture was asked for, until it arrives. */
+  let calibrating: string | null = null;
+  function startCalibration(id: string) {
+    calibrating = id;
+    say('Asking the camera for a picture. This can take a few seconds.');
+    if (loaded.cameras) host.still(id);
+    else gotStill(id, pretendStill());
+  }
+  function gotStill(id: string, still: Still | null) {
+    if (id !== calibrating) return;
+    calibrating = null;
+    const placed = placements().find((p) => p.deviceId === id && p.openingId === null);
+    if (!still || !placed) return say("The camera didn't send a picture. Check that it is on and recording, then try again.");
+    say('');
+    calibrate($('calibrate'), plan(), placed, camera.name(id), still, (next) => {
+      change(plan(), placements().map((p) => (p.deviceId === id ? next : p)));
+      showCameras();
+    });
+  }
+
   /** Marks the sensors in the 3D view and pulses the ones that just felt something. */
   const markSensors = () => view3d?.setSensors(sensorMarks(plan(), placements(), sensors, Date.now()));
 
@@ -328,6 +354,13 @@ async function start() {
           mark('bottom', 'Mark bottom edge', 'Tap where the bottom edge of the camera picture meets the floor.'),
           button('Remove', () => change(plan(), placements().filter((p) => p.deviceId !== chosen.deviceId))),
         ),
+      );
+      const stale = outOfDate(chosen, undefined, movedAt(chosen.deviceId) ?? undefined);
+      panel.append(
+        row(button(chosen.calibration ? 'Calibrate picture again' : 'Calibrate picture', () => startCalibration(chosen.deviceId))),
+        stale
+          ? `Live view shows only the room for people this camera sees: ${stale}.`
+          : 'Picture calibrated. Live view can show where people stand.',
       );
     }
     const why = camera.why();
@@ -510,7 +543,45 @@ async function start() {
   // The 3D view is made when first asked for, so a phone without 3D can still draw.
   let view3d: View3d | null = null;
   const nameRoom = (id: string | null) => say(plan().rooms.find((r) => r.id === id)?.name ?? '');
+  const living = new Living({
+    plan,
+    placements,
+    movedAt,
+    name: (id) => phoneName(id) ?? camera.name(id),
+    view: () => view3d,
+    banner: $('peopleNote'),
+    openCamera: (id) => host.openCamera(id),
+  });
+  /** Ends whatever is showing people, and puts the owner's own house back. */
+  function noPeople() {
+    if (living.live) host.positions(false);
+    living.stop();
+    for (const id of ['livePeople', 'replaySample']) $(id).setAttribute('aria-pressed', 'false');
+  }
+  const showHouse = () => {
+    view3d?.show(plan(), editor.cameras ? camera.placements() : [], editor.cameras ? camera.coverage : null);
+    markSensors();
+  };
+  const peopleButton = (id: string, begin: () => void) => {
+    $(id).onclick = () => {
+      const on = $(id).getAttribute('aria-pressed') !== 'true';
+      noPeople();
+      say('');
+      showHouse();
+      if (!on) return;
+      $(id).setAttribute('aria-pressed', 'true');
+      begin();
+    };
+  };
+  peopleButton('livePeople', () => {
+    living.startLive();
+    if (loaded.cameras) host.positions(true);
+    else say('A browser has no cameras. Replay sample shows how it looks.');
+  });
+  peopleButton('replaySample', () => living.startSample());
+
   const show = (three: boolean) => {
+    if (!three) noPeople();
     const map = editor.cameras !== null;
     $('tools2d').hidden = three || map;
     $('toolsCameras').hidden = three || !map;
@@ -529,8 +600,8 @@ async function start() {
     try {
       view3d ??= new View3d($('house'), nameRoom);
       view3d.onTap(nameRoom);
-      view3d.show(plan(), editor.cameras ? camera.placements() : [], editor.cameras ? camera.coverage : null);
-      markSensors();
+      view3d.onPick((id) => living.tap(id));
+      showHouse();
       if (!isReady(plan())) say('This plan still has things to fix.');
     } catch (error) {
       show(false);
@@ -636,6 +707,21 @@ async function start() {
       record();
       fog.update();
       if (editor.cameras) showCameras();
+    } else if (update.type === 'still') {
+      gotStill(update.deviceId, update.still);
+    } else if (update.type === 'boxes') {
+      living.sighting(update);
+    } else if (update.type === 'replay') {
+      // The app shows this page under a video of the event.
+      document.body.classList.add('replay');
+      try {
+        if ($('house').hidden) $('show3d').click();
+        living.startRecording(update);
+      } catch {
+        say("This device can't show 3D graphics.");
+      }
+    } else if (update.type === 'clock') {
+      living.seek(update.at);
     } else if (history.push({ plan: update.plan, placements: update.placements })) {
       // Saved on another phone of the owner's.
       refresh();

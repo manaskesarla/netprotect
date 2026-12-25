@@ -31,6 +31,7 @@ Every step reads and writes these formats. Keeping them stable is what allows st
 | `households/{householdId}/clips/{clipId}` | The clip format below, plus `eventId`, `sizeBytes`, `thumbBytes` |
 | `households/{householdId}/peers/{deviceId}` | `version`, `certificate` (SHA-256 of the phone's certificate), `score` (how fit it is to store copies), `at`. Phones only. |
 | `households/{householdId}/keys/{sessionId}` | A black box key: `version`, `deviceId`, `key`, `createdAt`, `expiresAt`. That camera and the owner only. |
+| `households/{householdId}/tracks/{eventId}` | Where people were in the picture during one visit: `version`, `eventId`, `deviceId`, `startedAt`, `expiresAt` (7 days), `width`, `height` of the upright picture, and `samples`, JSON text `[[msAfterStart, [box]]]`. A box is `[left, top, right, bottom, confidence]` as fractions of the picture. Written once by the camera, read by the owner only. |
 | Storage: `households/{householdId}/clips/{clipId}.bin` | A sealed black box video |
 | `households/{householdId}/usage/{YYYY-MM-DD}` | Bytes uploaded that day (UTC) |
 | Storage: `households/{householdId}/clips/{clipId}.mp4` and `.jpg` | The video and its picture |
@@ -129,6 +130,8 @@ Walls are the edges of each room, except where there is an opening. `openSeconds
 `yaw` is in degrees from the plan's +x axis towards +y. `pitch` is negative when the camera looks down.
 
 A vibration phone sets `openingId` to the door or window it is attached to. Its camera fields are ignored.
+
+A camera placement may also have `calibration`: `picture` (four points as fractions of the upright picture), `floor` (the same four on the plan, in metres), `width` and `height` of that picture, `pose` (`position`, `height`, `yaw`, `pitch` when calibrated) and `at` (ms). It is out of date once the pose or picture shape changes, or the phone reports movement.
 
 ## Event
 
@@ -233,12 +236,14 @@ The server creates it for a household member (`requestLiveView`). Only that view
 
 | Field | Written by | Meaning |
 |---|---|---|
-| `version`, `sessionId`, `householdId`, `deviceId`, `viewerId`, `quality`, `kind`, `createdAt`, `expiresAt` | Server | `quality` is `grid` or `single`; `kind` is `live` or `recordings`. An unused session expires after 60 seconds. |
+| `version`, `sessionId`, `householdId`, `deviceId`, `viewerId`, `quality`, `kind`, `createdAt`, `expiresAt` | Server | `quality` is `grid` or `single`; `kind` is `live`, `recordings` or `positions`. An unused session expires after 60 seconds. |
 | `state` | All | `requested`, `connecting`, `live`, `ended` or `failed`. An ended or failed session stays that way. |
 | `offer`, `cameraCandidates`, `seenAt`, `error` | Camera | WebRTC connection details. `seenAt` is refreshed while it serves the session. |
 | `answer`, `viewerCandidates`, `path` | Viewer | `path` is `direct` or `relay`. |
 
 A `recordings` session carries older footage over a data channel. The camera sends `{"periods": [[fromMs, toMs]]}`; the viewer asks `{"get": fromMs}`; the camera replies `{"file": bytes, "from": ms}`, the video in binary pieces and `{"done": true}`, or `{"missing": true}`.
+
+A `positions` session carries no video. The camera sends `{"boxes": [box], "at": ms, "w": width, "h": height}` about twice a second; the viewer may ask `{"still": true}` and gets `{"still": base64Jpeg, "w": width, "h": height}`.
 
 Each camera takes at most two viewers. Records are deleted about 10 minutes after they stop being used.
 

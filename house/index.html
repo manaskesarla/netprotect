@@ -53,6 +53,10 @@
       #sim .limit { opacity: 0.7; }
       #sim td, #sim th { padding: 2px 10px 2px 0; text-align: left; }
       .sensor { display: flex; gap: .5rem; align-items: center; }
+      #peopleNote { border: 2px solid #ffd166; border-radius: 6px; padding: 4px 8px; font-weight: bold; }
+      #calibrate { position: fixed; inset: 0; z-index: 2; background: #10151c; overflow: auto; padding: 8px; }
+      #calibrate svg { display: block; width: 100%; max-height: 40vh; margin: 6px 0; touch-action: manipulation; }
+      body.replay nav, body.replay footer > :not(#peopleNote, #message) { display: none; }
   </style>
   </head>
   <body>
@@ -95,6 +99,8 @@
       <button id="back2d">Back to plan</button>
       <button id="reset">Reset</button>
       <button id="top">Top view</button>
+      <button id="livePeople" aria-pressed="false">Live people</button>
+      <button id="replaySample" aria-pressed="false">Replay sample</button>
     </nav>
 
     <main>
@@ -116,9 +122,11 @@
       <div id="fogPanel" hidden></div>
       <div id="pathPanel" hidden></div>
       <div id="problems"></div>
+      <div id="peopleNote" role="status" hidden></div>
     </footer>
 
     <div id="sim" hidden></div>
+    <div id="calibrate" hidden></div>
 
     <div id="menuBox" class="over" hidden>
       <div>

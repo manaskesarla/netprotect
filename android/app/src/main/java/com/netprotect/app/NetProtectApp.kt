@@ -38,6 +38,8 @@ private val VIEWER_PAGES = setOf(Screen.House, Screen.Live, Screen.Timeline, Scr
 
 @Composable
 fun NetProtectApp(startAt: Screen = Screen.Start) {
+    /** The camera a tapped figure asked for. */
+    var watch by rememberSaveable { mutableStateOf<String?>(null) }
     var screen by rememberSaveable { mutableStateOf(startAt) }
     // A tapped alert opens the viewer, unless this phone is busy being a camera.
     LaunchedEffect(AlertRequests.eventId) {
@@ -69,19 +71,19 @@ fun NetProtectApp(startAt: Screen = Screen.Start) {
                     Screen.Viewer -> AccountScreens(
                         onLeave = { screen = Screen.Start },
                         onShowHouse = { screen = Screen.House },
-                        onWatch = { screen = Screen.Live },
+                        onWatch = { watch = null; screen = Screen.Live },
                         onTimeline = { screen = Screen.Timeline },
                         onFootage = { screen = Screen.Footage },
                     )
                     Screen.Timeline -> TimelineScreen({ screen = Screen.Viewer }, Modifier.weight(1f))
                     Screen.Footage -> FootageScreen({ screen = Screen.Viewer }, Modifier.weight(1f))
-                    Screen.Live -> LiveScreen({ screen = Screen.Viewer }, Modifier.weight(1f))
+                    Screen.Live -> LiveScreen({ screen = Screen.Viewer; watch = null }, Modifier.weight(1f), first = watch)
                     Screen.Example -> {
                         ExampleScreen(Modifier.weight(1f).fillMaxWidth())
                         Button({ screen = Screen.Start }) { Text(stringResource(R.string.back)) }
                     }
                     Screen.House -> {
-                        HouseScreen(Modifier.weight(1f).fillMaxWidth())
+                        HouseScreen(Modifier.weight(1f).fillMaxWidth(), onOpenCamera = { watch = it; screen = Screen.Live })
                         Button({ screen = Screen.Viewer }) { Text(stringResource(R.string.back)) }
                     }
                 }
