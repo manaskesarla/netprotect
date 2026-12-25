@@ -40,6 +40,8 @@ data class Phone(
     val health: HealthReport? = null,
     val sensitivity: Sensitivity = Sensitivity.Normal,
     val alertsOff: Boolean = false,
+    /** Until when the owner has said this phone is being moved. */
+    val movingUntilMs: Long = 0,
 )
 
 /** The owner's list of paired phones. */
@@ -52,6 +54,7 @@ fun PhoneList(
     onSensitivity: (Phone, Sensitivity) -> Unit,
     onAlerts: (Phone, Boolean) -> Unit,
     onNotAPerson: (String) -> Unit,
+    onMoving: (Phone) -> Unit,
 ) {
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     val time = { ms: Long -> DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ms)) }
@@ -60,7 +63,7 @@ fun PhoneList(
     LaunchedEffect(phones) {
         while (true) {
             now = System.currentTimeMillis()
-            delay(10_000)
+            delay(1_000) // The moving pause counts down.
         }
     }
     var renaming by remember { mutableStateOf<Phone?>(null) }
@@ -94,6 +97,14 @@ fun PhoneList(
                         TextButton({ onAlerts(phone, phone.alertsOff) }) {
                             Text(if (phone.alertsOff) "Turn alerts on" else "Turn alerts off")
                         }
+                    }
+                }
+                if (phone.role == Job.Camera.wireName) {
+                    val left = (phone.movingUntilMs - now) / 1000
+                    if (left > 0) {
+                        Text("Movement alerts paused for %d:%02d".format(left / 60, left % 60))
+                    } else if (opened == phone.id) {
+                        TextButton({ onMoving(phone) }) { Text("I'm moving this phone") }
                     }
                 }
                 Row {

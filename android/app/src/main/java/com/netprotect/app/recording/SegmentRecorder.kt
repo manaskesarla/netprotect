@@ -30,6 +30,10 @@ class SegmentRecorder(
         fun onFileComplete(segment: Segment)
         fun onStorageFull()
         fun onError(error: Exception)
+
+        /** The encoded video as it is made, for the black box. Called on the recorder's thread. */
+        fun onFormat(format: MediaFormat, width: Int, height: Int, rotation: Int) = Unit
+        fun onFrame(data: java.nio.ByteBuffer, keyframe: Boolean, timeUs: Long) = Unit
     }
 
     /** Degrees the player must turn the picture to show it upright. */
@@ -65,6 +69,7 @@ class SegmentRecorder(
 
             override fun onOutputFormatChanged(c: MediaCodec, changed: MediaFormat) {
                 format = changed
+                runCatching { listener.onFormat(changed, width, height, rotationDegrees) }
             }
 
             override fun onOutputBufferAvailable(c: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
@@ -102,6 +107,11 @@ class SegmentRecorder(
         shifted.set(info.offset, info.size, info.presentationTimeUs - firstTimeUs, info.flags)
         current.writeSampleData(track, c.getOutputBuffer(index)!!, shifted)
         lastFrameAt = SystemClock.elapsedRealtime()
+        val data = c.getOutputBuffer(index)!!.duplicate()
+        data.position(info.offset)
+        data.limit(info.offset + info.size)
+        // Never at the recording's expense.
+        runCatching { listener.onFrame(data, keyframe, info.presentationTimeUs) }
     }
 
     private fun openFile(timeUs: Long) {

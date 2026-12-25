@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import com.netprotect.app.MainActivity
 import com.netprotect.app.R
+import com.netprotect.app.blackbox.Storing
 import com.netprotect.app.detect.Sensitivity
 import com.netprotect.app.health.PhoneHealth
 import com.netprotect.app.recording.DeviceLink
@@ -39,6 +40,7 @@ class SensorService : LifecycleService() {
     private var source: SensorSource? = null
     private var events: SensorEvents? = null
     private var link: DeviceLink? = null
+    private var storing: Storing? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var listening = false
     private var ownerChoice: String? = null
@@ -96,6 +98,7 @@ class SensorService : LifecycleService() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "netprotect:sensor")
             .apply { acquire() }
         events = SensorEvents.open(this)
+        storing = Storing.open(this)
         link = DeviceLink.open(this, onSensitivity = { ownerChoice = it }, onRemoved = {
             SensorWish(this).wanted = false
             finish()
@@ -219,6 +222,8 @@ class SensorService : LifecycleService() {
         readings.removeCallbacksAndMessages(null)
         link?.close()
         link = null
+        storing?.close()
+        storing = null
         wakeLock?.takeIf { it.isHeld }?.release()
         wakeLock = null
         if (!listening) return

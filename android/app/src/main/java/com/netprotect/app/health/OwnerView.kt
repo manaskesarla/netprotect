@@ -20,6 +20,8 @@ data class HealthReport(
     val detectionPaused: Boolean = false,
     /** Detection is running: a camera looks for people, or a sensor phone listens. */
     val detecting: Boolean = false,
+    /** Another phone has a copy of the last 30 seconds. Null from a phone that doesn't say. */
+    val protected: Boolean? = null,
     /** The camera's angles of view in degrees, once the phone has recorded. */
     val horizontalFov: Double? = null,
     val verticalFov: Double? = null,
@@ -60,6 +62,9 @@ fun summary(phone: Phone, nowMs: Long, time: (Long) -> String): PhoneSummary {
         }
         if (health?.detectionPaused == true && health.recording) {
             add("Detection paused" to "This phone records but can't look for people. Restart recording on it.")
+        }
+        if (health?.protected == false && health.recording) {
+            add("Not protected" to "Keep a second paired phone recording or listening on the same Wi-Fi.")
         }
         if (health?.freeStorageGb != null && health.freeStorageGb < ALMOST_FULL_GB) {
             add("Storage is almost full" to "Delete other files on that phone.")
@@ -103,6 +108,7 @@ data class HouseEvent(
     val batteryPercent: Int? = null,
     val id: String = "",
     val notAPerson: Boolean = false,
+    val reason: String? = null,
 )
 
 /** One line of the alert list. [personEventId] is set where the owner can say it was not a person. */
@@ -137,7 +143,8 @@ fun alertLines(events: List<HouseEvent>, name: (String) -> String, time: (Long) 
             "knock" -> "$at: Knock on $phone."
             "opened" -> "$at: $phone was opened or moved."
             "forced_entry" -> "$at: Strong impact on $phone."
-            "tamper" -> "$at: The sensor on $phone has moved from its place."
+            "tamper" -> "$at: " + (reasonText(first.reason)?.let { "$phone was moved or disconnected. $it" }
+                ?: "The sensor on $phone has moved from its place.")
             "overheat" -> "$at: $phone got too hot."
             "low_battery" -> "$at: $phone battery was at ${first.batteryPercent?.let { "$it%" } ?: "a low level"}."
             else -> "$at: $phone reported ${first.type}."
@@ -145,4 +152,14 @@ fun alertLines(events: List<HouseEvent>, name: (String) -> String, time: (Long) 
         lines += AlertLine(text, personEventId)
     }
     return lines
+}
+
+/** Why the black box raised an alarm about a camera. */
+fun reasonText(reason: String?) = when (reason) {
+    "moved" -> "It was lifted or moved."
+    "covered" -> "Its picture was covered."
+    "power_and_movement" -> "It was unplugged and moved."
+    "battery" -> "Its battery ran out."
+    "disappeared" -> "It stopped answering."
+    else -> null
 }

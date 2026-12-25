@@ -82,6 +82,22 @@
           "type": "null"
         }
       ]
+    },
+    "reportedBy": {
+      "type": "string",
+      "pattern": "^dev_[a-z0-9_]+$"
+    },
+    "quiet": {
+      "type": "boolean"
+    },
+    "reason": {
+      "enum": [
+        "moved",
+        "covered",
+        "power_and_movement",
+        "battery",
+        "disappeared"
+      ]
     }
   }
 }

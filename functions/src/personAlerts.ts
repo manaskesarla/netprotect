@@ -8,7 +8,8 @@ import { MOVEMENT, movementTitle, shouldNotify, shouldNotifyMovement } from './p
 export const onPersonEvent = onDocumentCreated('households/{householdId}/events/{eventId}', async (created) => {
   const event = created.data?.data();
   const movement = MOVEMENT.includes(event?.type);
-  if (!event || (event.type !== 'person' && !movement)) return;
+  // A quiet event is only listed: the network failed, or an alert has just gone.
+  if (!event || (event.type !== 'person' && !movement) || event.quiet === true) return;
   const db = getFirestore();
   const household = db.doc(`households/${created.params.householdId}`);
   const cameraRef = household.collection('devices').doc(event.deviceId);
@@ -28,7 +29,7 @@ export const onPersonEvent = onDocumentCreated('households/{householdId}/events/
       : shouldNotify({ ...phone, lastAlertMs: camera.get('lastPersonAlertAt')?.toMillis() }, startedAt.toMillis());
     if (earlier.exists || !allowed) return null;
     const name = camera.get('name') as string;
-    const text = movement ? movementTitle(event.type, name) : `Person seen in ${name}`;
+    const text = movement ? movementTitle(event.type, name, event.reason !== undefined) : `Person seen in ${name}`;
     tx.create(record, { eventId: record.id, deviceId: cameraRef.id, title: text, at: Timestamp.now() });
     const last = movement
       ? { lastMovementAlertAt: startedAt, lastMovementRank: MOVEMENT.indexOf(event.type) }

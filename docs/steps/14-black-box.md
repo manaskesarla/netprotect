@@ -154,7 +154,9 @@ Direct phone-to-phone Wi-Fi, legal evidence claims or audio.
 ## Done when
 
 - [ ] After a force-stop, the last 30 seconds survive, missing no more than 3.
-- [ ] The storage phone can't watch the clip.
-- [ ] A normal Stop creates no alert.
+- [x] The storage phone can't watch the clip.
+- [x] A normal Stop creates no alert. On an emulator.
 - [ ] The owner can watch the clip after the camera is gone.
-- [ ] The app clearly shows when protection isn't working.
+- [x] The app clearly shows when protection isn't working. On an emulator.
+
+See [the results](../results/black-box.md).

@@ -108,6 +108,10 @@ class PairingFlowTest {
         compose.tap("Save")
         compose.waitFor("Loft")
 
+        compose.tap("Details")
+        compose.tap("I'm moving this phone")
+        compose.waitFor("Movement alerts paused for", substring = true)
+
         compose.tap("Remove")
         compose.tap("Remove phone")
         compose.waitFor("No phones added yet.")

@@ -49,6 +49,10 @@ import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.Query
 import com.netprotect.app.account.AccountState
+import com.netprotect.app.blackbox.toVideo
+import com.netprotect.app.health.reasonText
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.netprotect.app.account.AccountViewModel
 import com.netprotect.app.createBackend
 import kotlinx.coroutines.launch
@@ -64,7 +68,13 @@ import java.util.Date
 private const val TAG = "Timeline"
 private const val PAGE = 20
 
-private data class Entry(val id: String, val deviceId: String, val type: String, val startedAtMs: Long)
+private data class Entry(
+    val id: String,
+    val deviceId: String,
+    val type: String,
+    val startedAtMs: Long,
+    val reason: String? = null,
+)
 
 private data class CloudClip(
     val id: String,
@@ -73,10 +83,13 @@ private data class CloudClip(
     val seconds: Double,
     val status: String?,
     val note: String?,
+    /** A sealed black box copy, opened here with the key only the owner can fetch. */
+    val sealed: Boolean = false,
 )
 
 private val TYPES = listOf(
     null to "All", "person" to "Person", "offline" to "Offline", "overheat" to "Too hot", "low_battery" to "Low battery",
+    "tamper" to "Moved or gone",
 )
 
 private fun downloads(context: Context) = File(context.cacheDir, "clips").apply { mkdirs() }
@@ -134,6 +147,7 @@ fun TimelineScreen(onLeave: () -> Unit, modifier: Modifier = Modifier, account: 
                         it.getString("deviceId").orEmpty(),
                         it.getString("type").orEmpty(),
                         it.getTimestamp("startedAt")?.toDate()?.time ?: 0,
+                        reasonText(it.getString("reason")),
                     )
                 } ?: entries
             }
@@ -141,7 +155,7 @@ fun TimelineScreen(onLeave: () -> Unit, modifier: Modifier = Modifier, account: 
     }
 
     // Firestore looks up at most 30 events at a time.
-    val wanted = entries.orEmpty().filter { it.type == "person" }.map { it.id }
+    val wanted = entries.orEmpty().filter { it.type == "person" || it.type == "tamper" }.map { it.id }
     DisposableEffect(wanted) {
         val listeners = wanted.chunked(30).map { ids ->
             household.collection("clips").whereIn("eventId", ids).addSnapshotListener { snapshot, _ ->
@@ -172,8 +186,14 @@ fun TimelineScreen(onLeave: () -> Unit, modifier: Modifier = Modifier, account: 
         fetching = true
         problem = null
         scope.launch {
-            val file = File(downloads(context), "${clip.id}.mp4")
+            val file = File(downloads(context), (if (clip.sealed) OPENED else "") + "${clip.id}.mp4")
             try {
+                if (clip.sealed) {
+                    openSealed(context, household, home.householdId, clip.id, file)
+                    playing = file
+                    fetching = false
+                    return@launch
+                }
                 if (!file.exists()) {
                     // Fetched with the signed-in account's permission, so there is no link to leak.
                     val partial = File(downloads(context), "${clip.id}.part")
@@ -190,12 +210,22 @@ fun TimelineScreen(onLeave: () -> Unit, modifier: Modifier = Modifier, account: 
         }
     }
 
-    BackHandler(enabled = playing != null) { playing = null; fullScreen = false }
+    /** An opened black box video is deleted as soon as it has been watched. */
+    fun close() {
+        playing?.takeIf { it.name.startsWith(OPENED) }?.delete()
+        playing = null
+        fullScreen = false
+    }
+    DisposableEffect(Unit) {
+        onDispose { downloads(context).listFiles()?.filter { it.name.startsWith(OPENED) }?.forEach { it.delete() } }
+    }
+
+    BackHandler(enabled = playing != null, onBack = ::close)
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         playing?.let { file ->
             VideoPlayer(file, { fullScreen = it }, Modifier.weight(1f).fillMaxWidth())
-            if (!fullScreen) Button({ playing = null }, Modifier.fillMaxWidth()) { Text("Close video") }
+            if (!fullScreen) Button(::close, Modifier.fillMaxWidth()) { Text("Close video") }
             return@Column
         }
         Text("Timeline", style = MaterialTheme.typography.headlineMedium)
@@ -229,12 +259,15 @@ fun TimelineScreen(onLeave: () -> Unit, modifier: Modifier = Modifier, account: 
                         Text("$what · $name", style = MaterialTheme.typography.titleMedium)
                         Text(DateFormat.getDateTimeInstance().format(Date(entry.startedAtMs)))
                         if (entry.type == "person" && found.isEmpty()) Text("No video yet")
+                        entry.reason?.let { Text(it) }
                         found.forEach { clip ->
                             val state = videoState(clip.status, clip.note)
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (state == null) Thumbnail(home.householdId, clip.id)
+                                if (state == null && !clip.sealed) Thumbnail(home.householdId, clip.id)
                                 Column(Modifier.padding(start = 8.dp)) {
-                                    Text("${clip.seconds.toInt()} s" + (state?.let { " · $it" } ?: ""))
+                                    // The phone holding a sealed copy sends it, not the camera.
+                                    val words = state?.takeUnless { clip.sealed } ?: state?.let { "Waiting to upload" }
+                                    Text("${clip.seconds.toInt()} s" + (words?.let { " · $it" } ?: ""))
                                     Row {
                                         if (state == null) TextButton({ play(clip) }, enabled = !fetching) { Text("Play") }
                                         TextButton({ deleting = clip }) { Text("Delete") }
@@ -283,7 +316,28 @@ private fun cloudClip(record: DocumentSnapshot) = CloudClip(
     record.getDouble("durationSeconds") ?: 0.0,
     record.getString("uploadStatus"),
     record.getString("note"),
+    sealed = record.getString("source") == "black_box",
 )
+
+private const val OPENED = "opened_"
+
+/** Downloads a sealed copy, fetches its key and writes a video this phone can play. */
+private suspend fun openSealed(
+    context: Context,
+    household: com.google.firebase.firestore.DocumentReference,
+    householdId: String,
+    clipId: String,
+    out: File,
+) {
+    val sealed = File(downloads(context), "$clipId.bin")
+    createBackend(context).storage.reference.child("households/$householdId/clips/$clipId.bin").getFile(sealed).await()
+    val sessionId = clipId.removePrefix("clip_").substringBeforeLast('_')
+    val key = household.collection("keys").document(sessionId).get().await().getString("key")!!
+    withContext(Dispatchers.IO) {
+        toVideo(sealed.readBytes(), { key.chunked(2).map { it.toInt(16).toByte() }.toByteArray() }, out)
+        sealed.delete()
+    }
+}
 
 @Composable
 private fun <T> Chips(choices: List<Pair<T, String>>, chosen: T, choose: (T) -> Unit) {

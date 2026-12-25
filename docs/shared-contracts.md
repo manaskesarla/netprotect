@@ -29,6 +29,9 @@ Every step reads and writes these formats. Keeping them stable is what allows st
 | `households/{householdId}/private/house` | `version`, `plan` (the house plan as JSON text), `ready`, `updatedAt` (ms), and `placements` (a JSON text list of [device placements](#device-placement), once cameras are placed). Owner only. |
 | `households/{householdId}/private/weakest` | `version`, `result` (the last weakest path result as JSON text: the choices, routes with their points, times, openings and cost, and a fingerprint of the house and placements it was worked out for), `updatedAt` (ms). Owner only. |
 | `households/{householdId}/clips/{clipId}` | The clip format below, plus `eventId`, `sizeBytes`, `thumbBytes` |
+| `households/{householdId}/peers/{deviceId}` | `version`, `certificate` (SHA-256 of the phone's certificate), `score` (how fit it is to store copies), `at`. Phones only. |
+| `households/{householdId}/keys/{sessionId}` | A black box key: `version`, `deviceId`, `key`, `createdAt`, `expiresAt`. That camera and the owner only. |
+| Storage: `households/{householdId}/clips/{clipId}.bin` | A sealed black box video |
 | `households/{householdId}/usage/{YYYY-MM-DD}` | Bytes uploaded that day (UTC) |
 | Storage: `households/{householdId}/clips/{clipId}.mp4` and `.jpg` | The video and its picture |
 | `households/{householdId}/notifications/{eventId}` | Person alerts already sent. Server only. |
@@ -167,6 +170,9 @@ A vibration phone sets `openingId` to the door or window it is attached to. Its 
 ```
 
 - `source`: `person` or `black_box`
+- A `black_box` clip is sealed: it adds `uploadedBy` (the phone that held the copy) and `encryption` (`{"method": "AES-256-GCM", "keyId": "bb_…"}`, never the key), has `thumbBytes: 0`, and is stored as `.bin`.
+- A `tamper` event about a camera adds `reportedBy`, `reason` (`moved`, `covered`, `power_and_movement`, `battery`, `disappeared`) and `quiet`, which is true when nobody should be alerted.
+- The owner sets `movingUntil` on a camera's device record to pause its movement alerts.
 - `uploadStatus`: `waiting`, `uploading`, `uploaded` or `failed`
 - The camera creates the record as `waiting`; only server functions change or delete it. `requestUpload` must approve a clip before storage accepts it, and `finishUpload` checks the files before marking it `uploaded`.
 - `note: "daily_limit"` means the household's daily allowance was used up.

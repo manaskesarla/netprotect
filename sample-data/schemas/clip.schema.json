@@ -24,7 +24,7 @@
     },
     "thumbBytes": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 0
     },
     "version": {
       "const": 1
@@ -64,6 +64,29 @@
       "type": "string",
       "format": "date-time",
       "pattern": "Z$"
+    },
+    "uploadedBy": {
+      "type": "string",
+      "pattern": "^dev_[a-z0-9_]+$"
+    },
+    "encryption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "keyId"
+      ],
+      "properties": {
+        "method": {
+          "enum": [
+            "AES-256-GCM"
+          ]
+        },
+        "keyId": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
     }
   }
 }

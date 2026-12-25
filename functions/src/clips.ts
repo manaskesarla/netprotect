@@ -1,12 +1,12 @@
-import { FieldValue, getFirestore, Timestamp, type DocumentReference } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore, Timestamp, type DocumentReference, type DocumentSnapshot } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { requireUser } from './auth.js';
-import { clipPath, day, fits, isClipId, soundSizes } from './clipRules.js';
+import { clipPath, day, fits, isClipId, soundSealed, soundSizes } from './clipRules.js';
 
-const file = (householdId: string, clipId: string, type: 'mp4' | 'jpg') =>
+const file = (householdId: string, clipId: string, type: 'mp4' | 'jpg' | 'bin') =>
   getStorage().bucket().file(clipPath(householdId, clipId, type));
 
 /** The calling camera phone and the clip it names. */
@@ -29,6 +29,10 @@ function cameraCall(request: CallableRequest) {
   };
 }
 
+/** The camera's own clip, or one this phone holds sealed for a camera. */
+const mayUpload = (clip: DocumentSnapshot, deviceId: string) =>
+  clip.exists && (clip.get('source') === 'black_box' ? clip.get('uploadedBy') : clip.get('deviceId')) === deviceId;
+
 /**
  * A camera asks before it uploads. The storage rules only accept files for a clip that was
  * approved here, so the daily limit can't be passed. Asking again is free.
@@ -41,11 +45,12 @@ export const requestUpload = onCall(async (request) => {
     if (home.get('deleting') !== false || device.get('active') !== true) {
       throw new HttpsError('permission-denied', 'This phone was removed.');
     }
-    if (!clip.exists || clip.get('deviceId') !== call.deviceId) throw new HttpsError('not-found', 'Unknown clip.');
+    if (!mayUpload(clip, call.deviceId)) throw new HttpsError('not-found', 'Unknown clip.');
     if (clip.get('uploadStatus') === 'uploaded') return 'done';
     if (clip.get('expiresAt').toMillis() <= now) throw new HttpsError('not-found', 'This clip has expired.');
     const size = clip.get('sizeBytes') + clip.get('thumbBytes');
-    if (!soundSizes(clip.get('sizeBytes'), clip.get('thumbBytes'))) {
+    const sound = clip.get('source') === 'black_box' ? soundSealed : soundSizes;
+    if (!sound(clip.get('sizeBytes'), clip.get('thumbBytes'))) {
       throw new HttpsError('invalid-argument', 'This clip is too large.');
     }
     const usage = call.household.collection('usage').doc(day(now));
@@ -63,8 +68,9 @@ export const requestUpload = onCall(async (request) => {
   });
   if (answer !== 'upload') return { done: answer === 'done', limit: answer === 'limit' };
   // Tells a phone that lost an earlier reply what it needn't send again.
+  const sealed = (await call.clip.get()).get('source') === 'black_box';
   const [[video], [thumbnail]] = await Promise.all([
-    file(call.householdId, call.clipId, 'mp4').exists(),
+    file(call.householdId, call.clipId, sealed ? 'bin' : 'mp4').exists(),
     file(call.householdId, call.clipId, 'jpg').exists(),
   ]);
   return { done: false, limit: false, video, thumbnail };
@@ -74,13 +80,16 @@ export const requestUpload = onCall(async (request) => {
 export const finishUpload = onCall(async (request) => {
   const call = cameraCall(request);
   const clip = await call.clip.get();
-  if (!clip.exists || clip.get('deviceId') !== call.deviceId) throw new HttpsError('not-found', 'Unknown clip.');
+  if (!mayUpload(clip, call.deviceId)) throw new HttpsError('not-found', 'Unknown clip.');
   if (clip.get('uploadStatus') === 'uploaded') return { done: true };
 
-  const expected = [
-    { type: 'mp4', contentType: 'video/mp4', size: clip.get('sizeBytes') },
-    { type: 'jpg', contentType: 'image/jpeg', size: clip.get('thumbBytes') },
-  ] as const;
+  const expected =
+    clip.get('source') === 'black_box'
+      ? [{ type: 'bin' as const, contentType: 'application/octet-stream', size: clip.get('sizeBytes') }]
+      : [
+          { type: 'mp4' as const, contentType: 'video/mp4', size: clip.get('sizeBytes') },
+          { type: 'jpg' as const, contentType: 'image/jpeg', size: clip.get('thumbBytes') },
+        ];
   for (const part of expected) {
     const found = file(call.householdId, call.clipId, part.type);
     if (!(await found.exists())[0]) throw new HttpsError('failed-precondition', 'The file has not arrived.');
@@ -106,6 +115,7 @@ export const finishUpload = onCall(async (request) => {
 async function remove(household: DocumentReference, clipId: string) {
   await file(household.id, clipId, 'mp4').delete({ ignoreNotFound: true });
   await file(household.id, clipId, 'jpg').delete({ ignoreNotFound: true });
+  await file(household.id, clipId, 'bin').delete({ ignoreNotFound: true });
   const clip = household.collection('clips').doc(clipId);
   const found = await clip.get();
   if (found.exists) {
@@ -131,6 +141,9 @@ export const deleteClip = onCall(async (request) => {
 
 /** Deletes clips past their 7 days, whether or not they were ever uploaded. */
 export const cleanClips = onSchedule('every 60 minutes', async () => {
+  // Black box keys outlive the clips they open by a couple of days.
+  const keys = await getFirestore().collectionGroup('keys').where('expiresAt', '<', Timestamp.now()).limit(400).get();
+  await Promise.all(keys.docs.map((key) => key.ref.delete()));
   const old = await getFirestore().collectionGroup('clips').where('expiresAt', '<', Timestamp.now()).limit(400).get();
   for (const clip of old.docs) {
     try {

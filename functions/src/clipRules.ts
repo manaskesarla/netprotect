@@ -7,7 +7,7 @@ export const KEEP_MS = 7 * 24 * 3600_000;
 /** The day an upload counts against, in UTC. */
 export const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-export const clipPath = (householdId: string, clipId: string, type: 'mp4' | 'jpg') =>
+export const clipPath = (householdId: string, clipId: string, type: 'mp4' | 'jpg' | 'bin') =>
   `households/${householdId}/clips/${clipId}.${type}`;
 
 export const isClipId = (value: unknown): value is string =>
@@ -17,6 +17,10 @@ export const soundSizes = (video: unknown, thumbnail: unknown) =>
   Number.isInteger(video) && Number.isInteger(thumbnail) &&
   (video as number) > 0 && (video as number) <= MAX_VIDEO_BYTES &&
   (thumbnail as number) > 0 && (thumbnail as number) <= MAX_THUMBNAIL_BYTES;
+
+/** A sealed black box clip is one file and has no picture, which the server couldn't make anyway. */
+export const soundSealed = (video: unknown, thumbnail: unknown) =>
+  Number.isInteger(video) && (video as number) > 0 && (video as number) <= MAX_VIDEO_BYTES && thumbnail === 0;
 
 /** Whether an upload still fits in today's allowance. */
 export const fits = (usedBytes: number, moreBytes: number) => usedBytes + moreBytes <= DAILY_UPLOAD_BYTES;

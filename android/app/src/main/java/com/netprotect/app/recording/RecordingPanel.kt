@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Switch
+import com.netprotect.app.blackbox.BlackBoxStatus
+import com.netprotect.app.createBackend
+import com.netprotect.app.pairing.isDeviceUser
 import com.netprotect.app.clips.ClipMaker
 import com.netprotect.app.clips.UploadSettings
 import com.netprotect.app.clips.queueUpload
@@ -210,12 +213,30 @@ private fun Recording(status: RecordingStatus) {
         Text("Starting the camera…", style = MaterialTheme.typography.headlineMedium)
     }
     Text("You can turn the screen off. Recording carries on.", textAlign = TextAlign.Center)
+    Protection()
     val detection by PersonWatch.current.collectAsState()
     if (detection == Detection.On) Text("Watching for people.")
     if (detection == Detection.Paused) Text("Person detection is paused.", color = MaterialTheme.colorScheme.error)
     val watching by LiveSender.watching.collectAsState()
     if (watching > 0) Text("Someone is watching live.")
     Button({ RecordingRequests.confirmStop = true }, Modifier.fillMaxWidth()) { Text("Stop") }
+}
+
+/** Whether another phone has a copy of the last 30 seconds. Only paired phones can have one. */
+@Composable
+private fun Protection() {
+    val context = LocalContext.current
+    if (!remember { isDeviceUser(createBackend(context).auth.currentUser?.uid) }) return
+    val keeper by BlackBoxStatus.protectedBy.collectAsState()
+    if (keeper != null) {
+        Text("Protected: another phone has the last 30 seconds.")
+    } else {
+        Text(
+            "Not protected. Another paired phone on this Wi-Fi must be recording or listening.",
+            color = MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center,
+        )
+    }
 }
 
 /** Saves power and the screen. The phone's own timeout still turns the screen off. */

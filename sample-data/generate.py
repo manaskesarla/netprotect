@@ -68,13 +68,16 @@ schema("event", obj(
     notAPerson={"type": "boolean"}, batteryPercent={"type": "integer", "minimum": 0, "maximum": 100},
     version=version, eventId=ident("evt"), householdId=ident("home"), deviceId=ident("dev"),
                     type={"enum": ["person", "knock", "opened", "forced_entry", "tamper", "overheat", "offline", "low_battery"]},
-                    startedAt=time, endedAt=nullable(time), confidence=unit, clipId=nullable(ident("clip"))))
+                    startedAt=time, endedAt=nullable(time), confidence=unit, clipId=nullable(ident("clip")),
+                    reportedBy=ident("dev"), quiet={"type": "boolean"},
+                    reason={"enum": ["moved", "covered", "power_and_movement", "battery", "disappeared"]}))
 schema("clip", obj(
     ["version", "clipId", "deviceId", "startedAt", "durationSeconds", "source", "uploadStatus", "expiresAt"],
-    eventId=ident("evt"), sizeBytes={"type": "integer", "minimum": 1}, thumbBytes={"type": "integer", "minimum": 1},
+    eventId=ident("evt"), sizeBytes={"type": "integer", "minimum": 1}, thumbBytes={"type": "integer", "minimum": 0},
     version=version, clipId=ident("clip"), deviceId=ident("dev"), startedAt=time,
                    durationSeconds=positive, source={"enum": ["person", "black_box"]},
-                   uploadStatus={"enum": ["waiting", "uploading", "uploaded", "failed"]}, expiresAt=time))
+                   uploadStatus={"enum": ["waiting", "uploading", "uploaded", "failed"]}, expiresAt=time,
+                   uploadedBy=ident("dev"), encryption=obj(None, method={"enum": ["AES-256-GCM"]}, keyId=text)))
 schema("person-position", obj(None, version=version, trackId=ident("track"), deviceId=ident("dev"), at=time,
                               position=nullable(point), roomId=text, confidence=unit))
 schema("vibration-recording", obj(

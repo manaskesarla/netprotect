@@ -1,5 +1,7 @@
 package com.netprotect.app.account
 
+import com.google.firebase.Timestamp
+import java.util.Date
 import android.app.Application
 import android.net.ConnectivityManager
 import android.os.SystemClock
@@ -152,6 +154,10 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
     /** [on] true means alerts for this camera are wanted again. Recording is not affected. */
     fun setAlerts(phone: Phone, on: Boolean) = change("devices/${phone.id}", "alertsOff", !on)
 
+    /** Pauses this camera's movement alerts for five minutes. Copying carries on. */
+    fun moving(phone: Phone) =
+        change("devices/${phone.id}", "movingUntil", Timestamp(Date(System.currentTimeMillis() + 5 * 60_000)))
+
     fun markNotAPerson(eventId: String) = change("events/$eventId", "notAPerson", true)
 
     private fun change(path: String, field: String, value: Any) {
@@ -250,6 +256,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
                     health = healthReport(it.get("health") as? Map<*, *>),
                     sensitivity = Sensitivity.of(it.getString("sensitivity")),
                     alertsOff = it.getBoolean("alertsOff") == true,
+                    movingUntilMs = it.getTimestamp("movingUntil")?.toDate()?.time ?: 0,
                 )
             }.sortedBy { it.name }
         }
@@ -265,6 +272,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
             stoppedForHeat = it["stoppedForHeat"] == true,
             detectionPaused = it["detection"] == "paused",
             detecting = it["detection"] == "on",
+            protected = it["protected"] as? Boolean,
             horizontalFov = (it["horizontalFov"] as? Number)?.toDouble(),
             verticalFov = (it["verticalFov"] as? Number)?.toDouble(),
         )
@@ -283,6 +291,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
                     batteryPercent = it.getLong("batteryPercent")?.toInt(),
                     id = it.id,
                     notAPerson = it.getBoolean("notAPerson") == true,
+                    reason = it.getString("reason"),
                 )
             }
         }

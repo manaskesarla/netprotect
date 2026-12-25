@@ -28,7 +28,11 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import com.netprotect.app.blackbox.Protecting
+import com.netprotect.app.blackbox.Storing
+import com.netprotect.app.detect.greyFrame
 import com.netprotect.app.health.HealthState
+import java.nio.ByteBuffer
 import com.netprotect.app.health.PhoneHealth
 import com.netprotect.app.live.LiveSender
 import com.netprotect.app.detect.PersonWatch
@@ -65,6 +69,8 @@ class RecordingService : LifecycleService() {
     private var rotation = Surface.ROTATION_0
 
     private var link: DeviceLink? = null
+    @Volatile private var box: Protecting? = null
+    private var storing: Storing? = null
     private var video = NORMAL_VIDEO
     private var watchingHealth = false
     private val status get() = RecordingStatus.current.value
@@ -154,8 +160,11 @@ class RecordingService : LifecycleService() {
         people = PersonWatch.open(this)?.also { watch ->
             watch.onVisit = { change -> ClipMaker.run(app) { visit(change) } }
         }
+        box = Protecting.open(this)
+        storing = Storing.open(this)
         link = DeviceLink.open(
             this,
+            onMoving = { box?.pausedUntilMs = it },
             onSensitivity = { people?.sensitivity = Sensitivity.of(it) },
             // The owner removed this phone.
             onRemoved = { stop() },
@@ -232,6 +241,8 @@ class RecordingService : LifecycleService() {
         preview = next
     }
 
+    @Volatile private var lookedAt = 0L
+
     /** Small frames for live view and person detection, dropped rather than queued when busy. */
     private fun analysisFrames() = ImageAnalysis.Builder()
         .setTargetRotation(rotation)
@@ -249,6 +260,13 @@ class RecordingService : LifecycleService() {
                 image.use {
                     live?.frame(it)
                     people?.frame(it)
+                    box?.let { protecting ->
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lookedAt >= 500) {
+                            lookedAt = now
+                            protecting.picture(greyFrame(it))
+                        }
+                    }
                 }
             }
         }
@@ -265,6 +283,14 @@ class RecordingService : LifecycleService() {
 
     private val listener = object : SegmentRecorder.Listener {
         override fun beforeNewFile() = store.makeRoom()
+
+        override fun onFormat(format: MediaFormat, width: Int, height: Int, rotation: Int) {
+            box?.format(format, width, height, rotation)
+        }
+
+        override fun onFrame(data: ByteBuffer, keyframe: Boolean, timeUs: Long) {
+            box?.frame(data, keyframe, timeUs)
+        }
 
         override fun onFileComplete(segment: Segment) {
             store.add(segment)
@@ -380,6 +406,11 @@ class RecordingService : LifecycleService() {
         stopWatchingForPeople()
         stopLive()
         stopWatchingHealth()
+        // Recording ended on purpose or for a reason already reported, so it isn't tampering.
+        box?.close()
+        box = null
+        storing?.close()
+        storing = null
         link?.close()
         link = null
         wakeLock?.takeIf { it.isHeld }?.release()
@@ -410,6 +441,8 @@ class RecordingService : LifecycleService() {
         stopLive()
         stopWatchingHealth()
         link?.close()
+        box?.close()
+        storing?.close()
         wakeLock?.takeIf { it.isHeld }?.release()
         disk.shutdown()
         frames.shutdown()

@@ -27,6 +27,18 @@ service firebase.storage {
           || (fileName.matches('clip_[a-z0-9_]+[.]jpg') && request.resource.contentType == 'image/jpeg'
               && request.resource.size == record('clips').thumbBytes));
 
+      // A sealed black box clip, from the phone that announced it.
+      allow create: if request.auth != null
+        && request.auth.token.get('householdId', '') == householdId
+        && request.auth.uid == 'device_' + request.auth.token.get('deviceId', '')
+        && resource == null
+        && firestore.get(/databases/(default)/documents/households/$(householdId)/devices/$(request.auth.token.deviceId)).data.active == true
+        && fileName.matches('clip_bb_[0-9a-f_]+[.]bin')
+        && record('clips').uploadedBy == request.auth.token.deviceId
+        && record('clips').uploadStatus == 'uploading'
+        && request.resource.contentType == 'application/octet-stream'
+        && request.resource.size == record('clips').sizeBytes;
+
       // Nothing is changed or deleted from the app.
     }
 

@@ -137,6 +137,8 @@ export const removeDevice = onCall(async (request) => {
   const device = getFirestore().doc(`households/${householdId}/devices/${deviceId}`);
   if (!(await device.get()).exists) throw new HttpsError('not-found', 'Unknown phone.');
   await device.update({ active: false, status: 'offline' });
+  // The other phones stop recognising its certificate.
+  await getFirestore().doc(`households/${householdId}/peers/${deviceId}`).delete();
   await endSessions(householdId, deviceId);
   await endSignIn(deviceId);
   return { removed: true };

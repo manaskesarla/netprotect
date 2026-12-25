@@ -14,6 +14,7 @@ import android.util.Log
 import com.google.firebase.firestore.FieldValue
 import com.netprotect.app.Backend
 import com.netprotect.app.createBackend
+import com.netprotect.app.blackbox.BlackBoxStatus
 import com.netprotect.app.detect.Detection
 import com.netprotect.app.detect.PersonWatch
 import com.netprotect.app.pairing.isDeviceUser
@@ -136,7 +137,8 @@ object PhoneHealth {
         val stoppedForHeat = RecordingWish(context).stoppedForHeat
         // A sensor phone reports "on" while it listens.
         val detection = if (SensorStatus.current.value.phase == Phase.Listening) Detection.On else PersonWatch.current.value
-        val important = listOf(reading.charging, recording, condition.state, stoppedForHeat, detection)
+        val guarded = BlackBoxStatus.protectedBy.value != null
+        val important = listOf(reading.charging, recording, condition.state, stoppedForHeat, detection, guarded)
         if (user.uid != sentFor) sentAt = null
         if (!urgent && !reportDue(sentAt?.let { now - it }, important != sent)) return
         sentAt = now
@@ -165,6 +167,7 @@ object PhoneHealth {
                         "healthState" to condition.state.wireName,
                         "stoppedForHeat" to stoppedForHeat,
                         "detection" to detection.wireName,
+                        "protected" to guarded,
                     ) + view,
                 ),
             )

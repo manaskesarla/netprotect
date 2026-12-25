@@ -17,6 +17,7 @@ class DeviceLink private constructor(
     private val backend: Backend,
     private val onSensitivity: (String?) -> Unit,
     private val onRemoved: () -> Unit,
+    private val onMoving: (Long) -> Unit,
 ) {
     private var listener: ListenerRegistration? = null
     private var closed = false
@@ -34,6 +35,7 @@ class DeviceLink private constructor(
                     onRemoved()
                 } else if (snapshot != null) {
                     onSensitivity(snapshot.getString("sensitivity"))
+                    onMoving(snapshot.getTimestamp("movingUntil")?.toDate()?.time ?: 0)
                 }
             }
         }
@@ -46,10 +48,15 @@ class DeviceLink private constructor(
 
     companion object {
         /** Null for a phone that isn't paired. */
-        fun open(context: Context, onSensitivity: (String?) -> Unit, onRemoved: () -> Unit): DeviceLink? = try {
+        fun open(
+            context: Context,
+            onSensitivity: (String?) -> Unit,
+            onRemoved: () -> Unit,
+            onMoving: (Long) -> Unit = {},
+        ): DeviceLink? = try {
             val backend = createBackend(context)
             if (!isDeviceUser(backend.auth.currentUser?.uid)) null
-            else DeviceLink(backend, onSensitivity, onRemoved).also { it.connect() }
+            else DeviceLink(backend, onSensitivity, onRemoved, onMoving).also { it.connect() }
         } catch (e: IllegalStateException) {
             Log.w("DeviceLink", "No server is configured", e)
             null

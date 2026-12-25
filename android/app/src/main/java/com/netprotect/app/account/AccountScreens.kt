@@ -184,6 +184,7 @@ private fun Home(
                 // The button says what it will do: an "off" camera is turned on.
                 { phone, off -> account.setAlerts(phone, on = off) },
                 account::markNotAPerson,
+                account::moving,
             )
             Button({ page = HomePage.AddPhone }, Modifier.fillMaxWidth()) { Text("Add phone") }
             OutlinedButton(onShowHouse, Modifier.fillMaxWidth()) { Text("House plan") }
@@ -231,7 +232,7 @@ private fun TappedAlert(account: AccountViewModel, onWatch: () -> Unit) {
                     "knock" -> "Knock on $camera"
                     "opened" -> "$camera opened or moved"
                     "forced_entry" -> "Strong impact on $camera"
-                    else -> "$camera sensor moved"
+                    else -> if (event.reason != null) "$camera was moved or disconnected" else "$camera sensor moved"
                 },
             )
         },

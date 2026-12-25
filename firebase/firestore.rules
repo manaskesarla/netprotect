@@ -99,6 +99,18 @@ service cloud.firestore {
           && request.resource.data.version == 1 && request.resource.data.eventId == eventId
           && request.resource.data.householdId == householdId && request.resource.data.clipId == null;
 
+        // A tamper event about a camera, from the phone that noticed: usually the one holding its copy.
+        allow create: if isActiveDevice() && request.resource.data.reportedBy == request.auth.token.deviceId
+          && request.resource.data.type == 'tamper'
+          && get(/databases/$(database)/documents/households/$(householdId)/devices/$(request.resource.data.deviceId)).data.role == 'camera'
+          && request.resource.data.reason in ['moved', 'covered', 'power_and_movement', 'battery', 'disappeared']
+          && request.resource.data.quiet is bool
+          && isSound(request.resource.data) && request.resource.data.endedAt is timestamp
+          && request.resource.data.keys().hasOnly(['version', 'eventId', 'householdId', 'deviceId', 'type',
+            'startedAt', 'endedAt', 'confidence', 'clipId', 'reportedBy', 'reason', 'quiet'])
+          && request.resource.data.version == 1 && request.resource.data.eventId == eventId
+          && request.resource.data.householdId == householdId && request.resource.data.clipId == null;
+
         allow create: if isOwnPersonEvent(request.resource.data) && isSound(request.resource.data)
           && request.resource.data.keys().hasOnly(['version', 'eventId', 'householdId', 'deviceId', 'type',
             'startedAt', 'endedAt', 'confidence', 'clipId'])
@@ -158,6 +170,49 @@ service cloud.firestore {
           && request.resource.data.thumbBytes <= 200000;
       }
 
+      // How the phones recognise each other on the local network: each lists its own certificate.
+      match /peers/{deviceId} {
+        allow read: if isActiveDevice();
+        allow create, update: if isActiveDevice() && request.auth.token.deviceId == deviceId
+          && request.resource.data.keys().hasOnly(['version', 'certificate', 'score', 'at'])
+          && request.resource.data.version == 1 && request.resource.data.certificate.matches('^[0-9a-f]{64}$')
+          && request.resource.data.score is int && request.resource.data.at is timestamp;
+      }
+
+      // The black box keys. The camera that made one and the owner may read it, and nobody else,
+      // least of all the phone that stores the sealed video.
+      match /keys/{sessionId} {
+        allow read: if isOwner() || (isActiveDevice() && resource.data.deviceId == request.auth.token.deviceId);
+        allow create: if isActiveDevice() && request.resource.data.deviceId == request.auth.token.deviceId
+          && sessionId.matches('^bb_[0-9a-f]{32}$')
+          && request.resource.data.keys().hasOnly(['version', 'deviceId', 'key', 'createdAt', 'expiresAt'])
+          && request.resource.data.version == 1 && request.resource.data.key.matches('^[0-9a-f]{64}$')
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.expiresAt <= request.time + duration.value(10, 'd');
+      }
+
+      // A sealed black box clip, announced by the phone that holds it on behalf of the camera.
+      match /clips/{clipId} {
+        allow create: if isActiveDevice() && request.resource.data.uploadedBy == request.auth.token.deviceId
+          && get(/databases/$(database)/documents/households/$(householdId)/devices/$(request.resource.data.deviceId)).data.role == 'camera'
+          && request.resource.data.keys().hasOnly(['version', 'clipId', 'deviceId', 'eventId', 'startedAt',
+            'durationSeconds', 'source', 'uploadStatus', 'expiresAt', 'sizeBytes', 'thumbBytes', 'uploadedBy', 'encryption'])
+          && clipId.matches('^clip_bb_[0-9a-f]{32}_[0-9]{1,12}$')
+          && request.resource.data.version == 1 && request.resource.data.clipId == clipId
+          && request.resource.data.eventId is string
+          && request.resource.data.source == 'black_box' && request.resource.data.uploadStatus == 'waiting'
+          && request.resource.data.encryption.keys().hasOnly(['method', 'keyId'])
+          && request.resource.data.encryption.method == 'AES-256-GCM'
+          && request.resource.data.encryption.keyId is string
+          && request.resource.data.startedAt is timestamp
+          && request.resource.data.startedAt <= request.time + duration.value(1, 'd')
+          && request.resource.data.expiresAt == request.resource.data.startedAt + duration.value(7, 'd')
+          && request.resource.data.durationSeconds is number && request.resource.data.durationSeconds > 0
+          && request.resource.data.sizeBytes is int && request.resource.data.sizeBytes > 0
+          && request.resource.data.sizeBytes <= 25000000
+          && request.resource.data.thumbBytes == 0;
+      }
+
       // How much was uploaded each day.
       match /usage/{day} {
         allow read: if isMember();
@@ -166,19 +221,23 @@ service cloud.firestore {
       match /devices/{deviceId} {
         allow read: if isMember() || (isActiveDevice() && request.auth.token.deviceId == deviceId);
 
-        // The owner renames phones and sets their alerts. A phone only reports how it is.
+        // The owner renames phones, sets their alerts, and says when one is being moved.
+        // A phone only reports how it is.
         allow update: if (isMember()
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'sensitivity', 'alertsOff'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'sensitivity', 'alertsOff', 'movingUntil'])
             && isName(request.resource.data.name)
             && request.resource.data.get('sensitivity', 'normal') in ['low', 'normal', 'high']
-            && request.resource.data.get('alertsOff', false) is bool)
+            && request.resource.data.get('alertsOff', false) is bool
+            // Five minutes, with a little room for the owner's clock. Only the owner can quiet a camera.
+            && (!('movingUntil' in request.resource.data.diff(resource.data).affectedKeys())
+              || (isOwner() && request.resource.data.movingUntil <= request.time + duration.value(7, 'm'))))
           || (isActiveDevice() && request.auth.token.deviceId == deviceId
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenAt', 'status', 'health'])
             && request.resource.data.lastSeenAt == request.time
             && request.resource.data.get('health', {}) is map
             && request.resource.data.get('health', {}).keys().hasOnly(['version', 'deviceId', 'at', 'batteryPercent',
               'charging', 'batteryTemperature', 'freeStorageGb', 'recording', 'healthState', 'stoppedForHeat', 'detection',
-              'horizontalFov', 'verticalFov'])
+              'horizontalFov', 'verticalFov', 'protected'])
             && request.resource.data.status in ['online', 'overheated']);
       }
     }

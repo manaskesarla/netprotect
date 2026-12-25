@@ -182,7 +182,7 @@ class PersonEvents(context: Context, private val backend: Backend) {
 }
 
 /** The brightness of the frame, shrunk for the motion check. */
-private fun greyFrame(image: ImageProxy): ByteArray {
+fun greyFrame(image: ImageProxy): ByteArray {
     val plane = image.planes[0]
     val pixels = plane.buffer
     val grey = ByteArray(GREY_WIDTH * GREY_HEIGHT)

@@ -14,7 +14,9 @@ export function shouldNotify(camera: Camera, startedAtMs: number): boolean {
 /** Movement events from a vibration phone, least serious first. */
 export const MOVEMENT = ['knock', 'opened', 'forced_entry', 'tamper'] as const;
 
-export function movementTitle(type: string, name: string): string {
+export function movementTitle(type: string, name: string, camera = false): string {
+  // About a camera, from the black box.
+  if (camera) return `${name} was moved or disconnected`;
   if (type === 'knock') return `Knock on ${name}`;
   if (type === 'opened') return `${name} was opened or moved`;
   if (type === 'forced_entry') return `Strong impact on ${name}`;
