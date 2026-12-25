@@ -54,6 +54,7 @@ fun AccountScreens(
     onWatch: () -> Unit,
     onTimeline: () -> Unit,
     onFootage: () -> Unit,
+    onImpact: () -> Unit,
     account: AccountViewModel = viewModel(),
 ) {
     val scroll = rememberScrollState()
@@ -78,7 +79,7 @@ fun AccountScreens(
             AccountState.SignedOut -> SignIn(account, onLeave)
             is AccountState.Unverified -> Verify(account, state.email)
             AccountState.NeedsHousehold -> CreateHousehold(account)
-            is AccountState.Home -> Home(account, state, onShowHouse, onWatch, onTimeline, onFootage)
+            is AccountState.Home -> Home(account, state, onShowHouse, onWatch, onTimeline, onFootage, onImpact)
         }
     }
 }
@@ -161,6 +162,7 @@ private fun Home(
     onWatch: () -> Unit,
     onTimeline: () -> Unit,
     onFootage: () -> Unit,
+    onImpact: () -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf(HomePage.Cameras) }
     var confirmingSignOut by rememberSaveable { mutableStateOf(false) }
@@ -175,6 +177,7 @@ private fun Home(
             Button(onWatch, Modifier.fillMaxWidth()) { Text("Watch live") }
             Button(onTimeline, Modifier.fillMaxWidth()) { Text("Timeline and clips") }
             OutlinedButton(onFootage, Modifier.fillMaxWidth()) { Text("Older footage") }
+            OutlinedButton(onImpact, Modifier.fillMaxWidth()) { Text("Impact") }
             PhoneList(
                 account.phones,
                 account.events,

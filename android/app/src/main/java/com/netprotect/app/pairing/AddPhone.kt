@@ -1,8 +1,8 @@
 package com.netprotect.app.pairing
 
-import android.app.Activity
 import android.graphics.Bitmap
 import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
@@ -71,7 +71,7 @@ private fun qrBitmap(content: String): Bitmap {
 /** Keeps the code out of screenshots, screen recordings and the app switcher. */
 @Composable
 private fun BlockScreenshots() {
-    val window = (LocalContext.current as? Activity)?.window
+    val window = LocalActivity.current?.window
     DisposableEffect(window) {
         window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }

@@ -102,3 +102,5 @@ For an early impressive demo, do steps 8-12 straight after step 0. They need no 
 - Sharing ML work between phones, with the newest phone helping the oldest
 - Building the 3D house from a video walk-through
 - Smart alert ranking, and sonar as an experiment
+
+Steps 0 to 15 are built. Step 16 is partly done: what needs real phones is listed as not run in [journeys](results/journeys.md).

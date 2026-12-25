@@ -52,7 +52,6 @@ service cloud.firestore {
         allow read: if isMember();
       }
 
-      // A live view. The server creates it; only its viewer and its camera can see or fill it.
       // Where people were in a camera's picture during one visit, for the 3D replay.
       // It is kept no longer than the video, and only the owner reads it.
       match /tracks/{eventId} {
@@ -68,6 +67,7 @@ service cloud.firestore {
           && request.resource.data.samples is string && request.resource.data.samples.size() <= 100000;
       }
 
+      // A live view. The server creates it; only its viewer and its camera can see or fill it.
       match /sessions/{sessionId} {
         function isViewer() {
           return isMember() && resource.data.viewerId == request.auth.uid;

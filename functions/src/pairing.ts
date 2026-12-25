@@ -154,3 +154,12 @@ export async function endSignIn(deviceId: string) {
     if ((error as { code?: string }).code !== 'auth/user-not-found') throw error;
   }
 }
+
+/** Removes a phone's account altogether, when its household is deleted. */
+export async function deleteSignIn(deviceId: string) {
+  try {
+    await getAuth().deleteUser(deviceUid(deviceId));
+  } catch (error) {
+    if ((error as { code?: string }).code !== 'auth/user-not-found') throw error;
+  }
+}

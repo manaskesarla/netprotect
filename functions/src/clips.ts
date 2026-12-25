@@ -79,7 +79,9 @@ export const requestUpload = onCall(async (request) => {
 /** Checks what really arrived. Only then can the clip be played. */
 export const finishUpload = onCall(async (request) => {
   const call = cameraCall(request);
-  const clip = await call.clip.get();
+  const [device, clip] = [await call.device.get(), await call.clip.get()];
+  // A removed phone's token lasts a while yet, so its record is what counts.
+  if (device.get('active') !== true) throw new HttpsError('permission-denied', 'This phone was removed.');
   if (!mayUpload(clip, call.deviceId)) throw new HttpsError('not-found', 'Unknown clip.');
   if (clip.get('uploadStatus') === 'uploaded') return { done: true };
 
@@ -121,6 +123,11 @@ async function remove(household: DocumentReference, clipId: string) {
   if (found.exists) {
     const events = await household.collection('events').where('clipId', '==', clipId).get();
     await Promise.all(events.docs.map((event) => event.ref.update({ clipId: null })));
+    // The saved positions of an event go with its video.
+    const eventId = found.get('eventId');
+    if (typeof eventId === 'string' && /^[A-Za-z0-9_]+$/.test(eventId)) {
+      await household.collection('tracks').doc(eventId).delete();
+    }
   }
   await clip.delete();
 }

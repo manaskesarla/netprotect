@@ -2,7 +2,6 @@ package com.netprotect.app.recording
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -11,6 +10,8 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
+import android.app.Activity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -242,7 +243,7 @@ private fun Protection() {
 /** Saves power and the screen. The phone's own timeout still turns the screen off. */
 @Composable
 private fun DimAfterAWhile() {
-    val window = (LocalContext.current as? Activity)?.window ?: return
+    val window = LocalActivity.current?.window ?: return
     fun brightness(value: Float) {
         window.attributes = window.attributes.apply { screenBrightness = value }
     }

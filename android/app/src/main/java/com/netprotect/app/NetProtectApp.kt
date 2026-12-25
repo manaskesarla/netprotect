@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.netprotect.app.account.AccountScreens
+import com.netprotect.app.impact.ImpactScreen
 import com.netprotect.app.live.LiveScreen
 import com.netprotect.app.house.ExampleScreen
 import com.netprotect.app.house.HouseScreen
@@ -32,9 +33,9 @@ import com.netprotect.app.clips.FootageScreen
 import com.netprotect.app.clips.TimelineScreen
 import com.netprotect.app.pairing.CameraScreens
 
-enum class Screen { Start, Camera, Viewer, House, Live, Timeline, Footage, Example }
+enum class Screen { Start, Camera, Viewer, House, Live, Timeline, Footage, Impact, Example }
 
-private val VIEWER_PAGES = setOf(Screen.House, Screen.Live, Screen.Timeline, Screen.Footage)
+private val VIEWER_PAGES = setOf(Screen.House, Screen.Live, Screen.Timeline, Screen.Footage, Screen.Impact)
 
 @Composable
 fun NetProtectApp(startAt: Screen = Screen.Start) {
@@ -74,9 +75,11 @@ fun NetProtectApp(startAt: Screen = Screen.Start) {
                         onWatch = { watch = null; screen = Screen.Live },
                         onTimeline = { screen = Screen.Timeline },
                         onFootage = { screen = Screen.Footage },
+                        onImpact = { screen = Screen.Impact },
                     )
                     Screen.Timeline -> TimelineScreen({ screen = Screen.Viewer }, Modifier.weight(1f))
                     Screen.Footage -> FootageScreen({ screen = Screen.Viewer }, Modifier.weight(1f))
+                    Screen.Impact -> ImpactScreen({ screen = Screen.Viewer }, Modifier.weight(1f))
                     Screen.Live -> LiveScreen({ screen = Screen.Viewer; watch = null }, Modifier.weight(1f), first = watch)
                     Screen.Example -> {
                         ExampleScreen(Modifier.weight(1f).fillMaxWidth())

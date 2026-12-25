@@ -8,7 +8,7 @@ You need Node.js 24, JDK 21 (Android), JDK 25 (Firebase emulators) and the Andro
 | Sample data | `cd sample-data && npm ci && npm test && npm run validate` |
 | Functions | `cd functions && npm ci && npm test` |
 | Access rules and server functions, against the emulators | `cd functions && npm ci`, then `cd ../firebase && npm ci && npm test` |
-| Android app | `cd android && ./gradlew :app:testDebugUnitTest :app:assembleDebug` |
+| Android app | `cd android && ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug` |
 
 The Android build packages `house/dist`, so build the web page first.
 
