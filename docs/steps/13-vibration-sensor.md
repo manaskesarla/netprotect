@@ -137,6 +137,6 @@ Sound detection, sonar or claiming that an impact is definitely a burglary.
 
 - [ ] At least 18 of 20 knocks and 18 of 20 openings are detected in the chosen mounting position.
 - [ ] A normal hour creates no more than one false alert.
-- [ ] It works without a camera.
+- [x] It works without a camera.
 - [ ] It runs for 24 hours with the screen off.
 - [ ] Results for two openings are recorded.

@@ -14,12 +14,15 @@ import android.util.Log
 import com.google.firebase.firestore.FieldValue
 import com.netprotect.app.Backend
 import com.netprotect.app.createBackend
+import com.netprotect.app.detect.Detection
 import com.netprotect.app.detect.PersonWatch
 import com.netprotect.app.pairing.isDeviceUser
 import com.netprotect.app.recording.RecordingState
 import com.netprotect.app.recording.RecordingStatus
 import com.netprotect.app.recording.RecordingWish
 import com.netprotect.app.recording.ViewAngleStore
+import com.netprotect.app.sensor.Phase
+import com.netprotect.app.sensor.SensorStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -131,7 +134,8 @@ object PhoneHealth {
         val reading = condition.reading ?: return
         val recording = RecordingStatus.current.value.state == RecordingState.Recording
         val stoppedForHeat = RecordingWish(context).stoppedForHeat
-        val detection = PersonWatch.current.value
+        // A sensor phone reports "on" while it listens.
+        val detection = if (SensorStatus.current.value.phase == Phase.Listening) Detection.On else PersonWatch.current.value
         val important = listOf(reading.charging, recording, condition.state, stoppedForHeat, detection)
         if (user.uid != sentFor) sentAt = null
         if (!urgent && !reportDue(sentAt?.let { now - it }, important != sent)) return

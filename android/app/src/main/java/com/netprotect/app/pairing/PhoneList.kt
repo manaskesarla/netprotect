@@ -82,8 +82,8 @@ fun PhoneList(
                     phone.health?.let { health -> details(health).forEach { Text(it) } }
                     phone.lastSeenMs?.let { Text("Last seen ${moment(it)}") }
                     summary.advice.forEach { Text(it) }
-                    if (phone.role == Job.Camera.wireName) {
-                        Text("Person detection sensitivity")
+                    if (phone.role == Job.Camera.wireName || phone.role == Job.Vibration.wireName) {
+                        Text(if (phone.role == Job.Camera.wireName) "Person detection sensitivity" else "Movement sensitivity")
                         Row {
                             Sensitivity.entries.forEach { option ->
                                 TextButton({ onSensitivity(phone, option) }) {

@@ -2,6 +2,7 @@
  * Where the plan is kept. In the Android app it is exchanged with the app through messages;
  * in a browser it is kept in the browser's own storage. Nothing else touches files.
  */
+import type { Sensor } from './sensors';
 import type { PhoneStatus } from './fog';
 import { parsePlacements, type Camera, type Placement } from './placement';
 import { emptyPlan, MAX_PLAN_CHARACTERS, parsePlan, serialize, type Plan } from './plan';
@@ -15,11 +16,13 @@ export type Loaded = {
   fog: string | null;
   /** The last weakest path result. */
   weakest: string | null;
+  /** Vibration phones. Only the app has any. */
+  sensors?: Sensor[];
 };
 
 /** Sent by the app while the page is open. */
 export type Update =
-  | { type: 'health'; offline: boolean; phones: (PhoneStatus & Camera)[] }
+  | { type: 'health'; offline: boolean; sensors: Sensor[]; phones: (PhoneStatus & Camera)[] }
   | { type: 'plan'; plan: Plan; placements: Placement[] };
 
 export interface Host {
@@ -50,11 +53,17 @@ const isPhone = (p: unknown): p is PhoneStatus & Camera => {
       typeof health.stoppedForHeat === 'boolean'));
 };
 
+const timeOrNull = (t: unknown) => t === null || Number.isFinite(t);
+const areSensors = (list: unknown): list is Sensor[] =>
+  Array.isArray(list) && list.every((s: Sensor) =>
+    typeof s?.id === 'string' && /^dev_[a-z0-9_]+$/.test(s.id) && typeof s.name === 'string' && typeof s.listening === 'boolean' &&
+    (s.status === null || typeof s.status === 'string') && timeOrNull(s.lastSeenAt) && timeOrNull(s.lastEventAt));
+
 export function readUpdate(data: string, householdId: string): Update {
   const message = JSON.parse(data) as Record<string, unknown>;
-  const { type, offline, phones, plan, placements } = message;
-  if (type === 'health' && typeof offline === 'boolean' && Array.isArray(phones) && phones.every(isPhone)) {
-    return { type, offline, phones };
+  const { type, offline, phones, plan, placements, sensors = [] } = message;
+  if (type === 'health' && typeof offline === 'boolean' && Array.isArray(phones) && phones.every(isPhone) && areSensors(sensors)) {
+    return { type, offline, phones, sensors };
   }
   if (type === 'plan' && typeof plan === 'string' && (placements === null || typeof placements === 'string')) {
     return { type, plan: { ...parsePlan(plan), householdId }, placements: placements === null ? [] : parsePlacements(placements) };
@@ -65,12 +74,13 @@ export function readUpdate(data: string, householdId: string): Update {
 /** The app's first message: the saved plan and camera positions, if any, and the phones. */
 export function readLoadMessage(data: string): Loaded & { householdId: string } {
   const message = JSON.parse(data) as Record<string, unknown>;
-  const { type, householdId, plan, placements, cameras, fog, weakest } = message;
+  const { type, householdId, plan, placements, cameras, fog, weakest, sensors = [] } = message;
   const unknown = new Error('Unknown message from the app.');
   if (type !== 'load' || typeof householdId !== 'string' || !/^home_[a-z0-9_]+$/.test(householdId)) throw unknown;
   if ((plan !== null && typeof plan !== 'string') || (placements !== null && typeof placements !== 'string')) throw unknown;
   if (!Array.isArray(cameras) || !cameras.every(isCamera) || (fog !== null && typeof fog !== 'string')) throw unknown;
   if (weakest !== null && typeof weakest !== 'string') throw unknown;
+  if (!areSensors(sensors)) throw unknown;
   return {
     householdId,
     plan: plan === null ? emptyPlan(householdId) : { ...parsePlan(plan), householdId },
@@ -78,6 +88,7 @@ export function readLoadMessage(data: string): Loaded & { householdId: string } 
     cameras,
     fog,
     weakest,
+    sensors,
   };
 }
 

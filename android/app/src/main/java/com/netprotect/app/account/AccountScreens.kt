@@ -224,11 +224,25 @@ private fun TappedAlert(account: AccountViewModel, onWatch: () -> Unit) {
     val time = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(event.startedAtMs))
     AlertDialog(
         onDismissRequest = { AlertRequests.eventId = null },
-        title = { Text("Person seen in $camera") },
+        title = {
+            Text(
+                when (event.type) {
+                    "person" -> "Person seen in $camera"
+                    "knock" -> "Knock on $camera"
+                    "opened" -> "$camera opened or moved"
+                    "forced_entry" -> "Strong impact on $camera"
+                    else -> "$camera sensor moved"
+                },
+            )
+        },
         text = { Text(time) },
         confirmButton = { TextButton({ AlertRequests.eventId = null; onWatch() }) { Text("Watch live") } },
         dismissButton = {
-            TextButton({ account.markNotAPerson(event.id); AlertRequests.eventId = null }) { Text("Not a person") }
+            if (event.type == "person") {
+                TextButton({ account.markNotAPerson(event.id); AlertRequests.eventId = null }) { Text("Not a person") }
+            } else {
+                TextButton({ AlertRequests.eventId = null }) { Text("Close") }
+            }
         },
     )
 }

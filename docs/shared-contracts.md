@@ -147,6 +147,7 @@ A vibration phone sets `openingId` to the door or window it is attached to. Its 
 - `endedAt` is `null` while the event is still going on, such as a phone that is still offline.
 - A `low_battery` event may also carry `batteryPercent`.
 - A `person` event is written by the camera phone, which chooses its ID, so resending can't duplicate it. It has `endedAt: null` until the person has gone. The owner may add `notAPerson: true`.
+- `knock`, `opened`, `forced_entry` and `tamper` are written by the vibration phone, once the movement is over, with `endedAt` already set. `confidence` says how far past the phone's limit the movement was; it is not a measured probability.
 - The other types above are written by the server.
 - `clipId` is `null` when there is no video.
 

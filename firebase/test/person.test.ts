@@ -102,3 +102,25 @@ describe('a person event', () => {
     expect(await notified()).toEqual([]);
   });
 });
+
+describe('a movement event', () => {
+  const felt = (id: string, changes: object = {}) =>
+    visit(id, Date.now(), { deviceId: 'dev_3', type: 'knock', endedAt: Timestamp.now(), ...changes });
+  const sensor = () => env.authenticatedContext('device_dev_3', { householdId: 'home_p', deviceId: 'dev_3' }).firestore();
+
+  beforeEach(() =>
+    env.withSecurityRulesDisabled((context) =>
+      setDoc(doc(context.firestore(), `${HOME}/devices/dev_3`), { active: true, name: 'Front door', role: 'vibration' }),
+    ),
+  );
+
+  it('can be written only by the vibration phone that felt it', async () => {
+    await assertSucceeds(create('evt_1', felt('evt_1'), sensor()));
+    await assertSucceeds(create('evt_2', felt('evt_2', { type: 'forced_entry' }), sensor()));
+    await assertFails(create('evt_3', felt('evt_3', { type: 'offline' }), sensor()));
+    await assertFails(create('evt_4', felt('evt_4', { type: 'person' }), camera('dev_2')));
+    await assertFails(create('evt_5', felt('evt_5', { deviceId: 'dev_1' }), camera())); // A camera phone.
+    await assertFails(create('evt_6', felt('evt_6'), owner()));
+    await assertFails(updateDoc(doc(sensor(), `${HOME}/events/evt_1`), { confidence: 0.1 }));
+  });
+});

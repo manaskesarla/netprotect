@@ -1,5 +1,5 @@
 /** The 3D view. It draws a new frame only when something changes, to save battery. */
-import { PerspectiveCamera, Raycaster, Vector2, WebGLRenderer } from 'three';
+import { Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, SphereGeometry, Vector2, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { centre, type Point } from './geometry';
 import type { Cell, Coverage } from './coverage';
@@ -18,6 +18,8 @@ export class View3d {
   private chosen: string | null = null;
   private fog: { paint: (shades: Shade[]) => void; shades: Shade[] } | null = null;
   private fading = 0;
+  private sensors: { mesh: Mesh; pulseUntil: number }[] = [];
+  private pulsing = 0;
 
   constructor(private readonly holder: HTMLElement, private tapped: (room: string | null, point: Point | null) => void) {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -43,6 +45,7 @@ export class View3d {
     if (this.house) disposeHouse(this.house);
     else keepView = false;
     this.plan = plan;
+    this.sensors = [];
     this.chosen = null;
     this.house = buildHouse(plan);
     addCoverage(this.house, coverage, placements);
@@ -68,6 +71,31 @@ export class View3d {
       }));
       this.draw();
       if (t < 1) this.fading = requestAnimationFrame(step);
+    };
+    step();
+  }
+
+  /** A marker on each door or window that has a vibration phone. It pulses after something is felt. */
+  setSensors(marks: { at: Point; pulseUntil: number }[]) {
+    if (!this.house) return;
+    cancelAnimationFrame(this.pulsing);
+    for (const { mesh } of this.sensors) this.house.scene.remove(mesh);
+    this.sensors = marks.map(({ at, pulseUntil }) => {
+      const mesh = new Mesh(new SphereGeometry(0.14, 16, 12), new MeshBasicMaterial({ color: 0xff8c42, depthTest: false }));
+      mesh.position.set(at[0], 1.1, at[1]);
+      this.house!.scene.add(mesh);
+      return { mesh, pulseUntil };
+    });
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const step = () => {
+      const now = Date.now();
+      for (const { mesh, pulseUntil } of this.sensors) {
+        const on = now < pulseUntil;
+        // Twice the size, steadily, for a phone set to show less motion.
+        mesh.scale.setScalar(!on ? 1 : still ? 2 : 1.6 + 0.8 * Math.sin(now / 130));
+      }
+      this.draw();
+      if (this.sensors.some((s) => now < s.pulseUntil + 100)) this.pulsing = requestAnimationFrame(step);
     };
     step();
   }

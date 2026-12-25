@@ -2,12 +2,13 @@ import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { logger } from 'firebase-functions/v2';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
-import { shouldNotify } from './personAlertRules.js';
+import { MOVEMENT, movementTitle, shouldNotify, shouldNotifyMovement } from './personAlertRules.js';
 
-/** Tells the household's viewer phones about a new person event. */
+/** Tells the household's viewer phones about a new person or movement event. */
 export const onPersonEvent = onDocumentCreated('households/{householdId}/events/{eventId}', async (created) => {
   const event = created.data?.data();
-  if (event?.type !== 'person') return;
+  const movement = MOVEMENT.includes(event?.type);
+  if (!event || (event.type !== 'person' && !movement)) return;
   const db = getFirestore();
   const household = db.doc(`households/${created.params.householdId}`);
   const cameraRef = household.collection('devices').doc(event.deviceId);
@@ -17,18 +18,22 @@ export const onPersonEvent = onDocumentCreated('households/{householdId}/events/
   const title = await db.runTransaction(async (tx) => {
     const [camera, earlier] = [await tx.get(cameraRef), await tx.get(record)];
     const startedAt = event.startedAt as Timestamp;
-    const allowed = shouldNotify(
-      {
-        active: camera.get('active'),
-        alertsOff: camera.get('alertsOff'),
-        lastAlertMs: camera.get('lastPersonAlertAt')?.toMillis(),
-      },
-      startedAt.toMillis(),
-    );
+    const phone = { active: camera.get('active'), alertsOff: camera.get('alertsOff') };
+    const allowed = movement
+      ? shouldNotifyMovement(
+          { ...phone, lastAlertMs: camera.get('lastMovementAlertAt')?.toMillis(), lastRank: camera.get('lastMovementRank') },
+          event.type,
+          startedAt.toMillis(),
+        )
+      : shouldNotify({ ...phone, lastAlertMs: camera.get('lastPersonAlertAt')?.toMillis() }, startedAt.toMillis());
     if (earlier.exists || !allowed) return null;
-    const text = `Person seen in ${camera.get('name')}`;
+    const name = camera.get('name') as string;
+    const text = movement ? movementTitle(event.type, name) : `Person seen in ${name}`;
     tx.create(record, { eventId: record.id, deviceId: cameraRef.id, title: text, at: Timestamp.now() });
-    tx.update(cameraRef, { lastPersonAlertAt: startedAt });
+    const last = movement
+      ? { lastMovementAlertAt: startedAt, lastMovementRank: MOVEMENT.indexOf(event.type) }
+      : { lastPersonAlertAt: startedAt };
+    tx.update(cameraRef, last);
     return text;
   });
   if (title) await send(household.id, record.id, title);
@@ -54,5 +59,5 @@ async function send(householdId: string, eventId: string, title: string) {
       response.error?.code === 'messaging/registration-token-not-registered' ? tokens[i]!.ref.delete() : null,
     ),
   );
-  logger.info('Person alert sent', { eventId, sent: reply.successCount, failed: reply.failureCount });
+  logger.info('Alert sent', { eventId, sent: reply.successCount, failed: reply.failureCount });
 }

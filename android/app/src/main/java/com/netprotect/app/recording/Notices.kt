@@ -11,6 +11,8 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.netprotect.app.MainActivity
 import com.netprotect.app.R
+import com.netprotect.app.sensor.SensorService
+import com.netprotect.app.sensor.SensorWish
 
 const val EXTRA_RESUME = "resumeRecording"
 const val EXTRA_CONFIRM_STOP = "confirmStop"
@@ -72,8 +74,9 @@ fun clearResumeNotice(context: Context) = manager(context).cancel(RESUME_NOTICE)
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED && RecordingWish(context).wanted) {
-            showResumeNotice(context, "The phone restarted.")
-        }
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (RecordingWish(context).wanted) showResumeNotice(context, "The phone restarted.")
+        // Unlike the camera, the motion sensor may be started without anyone touching the phone.
+        if (SensorWish(context).wanted) SensorService.start(context)
     }
 }

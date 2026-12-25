@@ -18,6 +18,8 @@ data class HealthReport(
     val state: HealthState,
     val stoppedForHeat: Boolean,
     val detectionPaused: Boolean = false,
+    /** Detection is running: a camera looks for people, or a sensor phone listens. */
+    val detecting: Boolean = false,
     /** The camera's angles of view in degrees, once the phone has recorded. */
     val horizontalFov: Double? = null,
     val verticalFov: Double? = null,
@@ -67,7 +69,9 @@ fun summary(phone: Phone, nowMs: Long, time: (Long) -> String): PhoneSummary {
     if (problems.isNotEmpty()) return PhoneSummary(problems.first().first, true, problems.map { it.second })
 
     val headline = when {
-        health == null || phone.role != "camera" -> "Connected"
+        health == null -> "Connected"
+        phone.role == "vibration" -> if (health.detecting) "Listening" else "Connected, not listening"
+        phone.role != "camera" -> "Connected"
         !health.recording -> "Connected, not recording"
         health.state == HealthState.Unknown -> "Recording, temperature unknown"
         else -> "Recording normally"
@@ -130,6 +134,10 @@ fun alertLines(events: List<HouseEvent>, name: (String) -> String, time: (Long) 
                     "$at: $count phones went offline together. Check the home's power and internet.$back"
                 }
             }
+            "knock" -> "$at: Knock on $phone."
+            "opened" -> "$at: $phone was opened or moved."
+            "forced_entry" -> "$at: Strong impact on $phone."
+            "tamper" -> "$at: The sensor on $phone has moved from its place."
             "overheat" -> "$at: $phone got too hot."
             "low_battery" -> "$at: $phone battery was at ${first.batteryPercent?.let { "$it%" } ?: "a low level"}."
             else -> "$at: $phone reported ${first.type}."

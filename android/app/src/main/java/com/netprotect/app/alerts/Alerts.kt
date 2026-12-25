@@ -59,7 +59,7 @@ fun showPersonAlert(context: Context, title: String, eventId: String) {
 
     val full = notice(title)
     if (AlertSettings(context).hideRoomName) {
-        full.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(notice("Person seen").build())
+        full.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(notice(if (title.startsWith("Person")) "Person seen" else "NetProtect alert").build())
     } else {
         full.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
     }

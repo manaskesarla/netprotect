@@ -1,3 +1,5 @@
+import { openingName } from './names';
+import { onOpening, sensorMarks, type Sensor } from './sensors';
 import example from '../../sample-data/houses/two-room.json';
 import examplePlacements from '../../sample-data/placements/two-room-good.json';
 import { CameraLayer } from './cameraLayer';
@@ -46,7 +48,7 @@ async function start() {
   const placements = () => history.current.placements;
   /** In a browser there are no real phones, so they are numbered. */
   const cameras = (): Camera[] =>
-    loaded.cameras ?? placements().map((p) => ({ id: p.deviceId, name: `Camera ${p.deviceId.split('_').pop()}` }));
+    loaded.cameras ?? placements().filter((p) => p.openingId === null).map((p) => ({ id: p.deviceId, name: `Camera ${p.deviceId.split('_').pop()}` }));
 
   const say = (message: string) => ($('message').textContent = message);
 
@@ -54,6 +56,9 @@ async function start() {
   let memory = parseMemory(loaded.fog);
   let phones: PhoneStatus[] | null | undefined = loaded.cameras === null ? undefined : null;
   let offline = false;
+  let sensors: Sensor[] = loaded.sensors ?? [];
+  /** A camera's name or a paired sensor's. */
+  const phoneName = (id: string) => [...cameras(), ...sensors].find((p) => p.id === id)?.name;
 
   const editor = new Editor($<HTMLCanvasElement>('plan'), {
     plan,
@@ -229,6 +234,38 @@ async function start() {
     }
   }
 
+  /** Which door or window each vibration phone is fixed to. In a browser they are pretend ones. */
+  function showSensors(panel: HTMLElement) {
+    const placed = placements().filter((p) => p.openingId !== null);
+    const known = loaded.cameras
+      ? sensors
+      : placed.map((p) => ({ id: p.deviceId, name: `Sensor ${p.deviceId.split('_').pop()}` }));
+    const put = (id: string, opening: string) => {
+      const others = placements().filter((p) => p.deviceId !== id);
+      const next = onOpening(plan(), id, opening);
+      change(plan(), next ? [...others, next] : others);
+    };
+    for (const sensor of known) {
+      const select = document.createElement('select');
+      select.append(new Option('Not on a door or window', ''), ...plan().openings.map((o) => new Option(openingName(plan(), o), o.id)));
+      select.value = placed.find((p) => p.deviceId === sensor.id)?.openingId ?? '';
+      select.onchange = () => put(sensor.id, select.value);
+      const label = document.createElement('label');
+      label.className = 'sensor';
+      label.append(`${sensor.name} is on`, select);
+      panel.append(row(label));
+    }
+    const first = plan().openings[0];
+    if (!loaded.cameras && first) {
+      let n = 1;
+      while (placements().some((p) => p.deviceId === `dev_${n}`)) n++;
+      panel.append(row(button('Add sensor', () => put(`dev_${n}`, first.id))));
+    }
+  }
+
+  /** Marks the sensors in the 3D view and pulses the ones that just felt something. */
+  const markSensors = () => view3d?.setSensors(sensorMarks(plan(), placements(), sensors, Date.now()));
+
   /** The panel under the camera map. It is redrawn after each calculation, so not while typing. */
   function showCameras() {
     const panel = $('cameraPanel');
@@ -262,6 +299,7 @@ async function start() {
       panel.append('Pair a camera phone first.');
     }
     if (places.length) panel.append(row(...places));
+    showSensors(panel);
 
     const chosen = placed.find((p) => p.deviceId === camera.selected);
     if (chosen) {
@@ -399,6 +437,8 @@ async function start() {
       placements,
       cameras,
       phones: () => phones,
+      sensors: () => sensors,
+      name: phoneName,
       save: (result) => host.saveWeakest(result),
       move: (next) => change(plan(), placements().map((p) => (p.deviceId === next.deviceId ? next : p))),
       simulate: (counted, choices) =>
@@ -406,7 +446,7 @@ async function start() {
           plan: plan(),
           placements: counted,
           choices,
-          name: (id) => cameras().find((c) => c.id === id)?.name ?? 'A sensor',
+          name: (id) => phoneName(id) ?? 'A sensor',
           use: (next) => {
             change(plan(), placements().map((p) => (p.deviceId === next.deviceId ? next : p)));
             path.changed();
@@ -490,6 +530,7 @@ async function start() {
       view3d ??= new View3d($('house'), nameRoom);
       view3d.onTap(nameRoom);
       view3d.show(plan(), editor.cameras ? camera.placements() : [], editor.cameras ? camera.coverage : null);
+      markSensors();
       if (!isReady(plan())) say('This plan still has things to fix.');
     } catch (error) {
       show(false);
@@ -590,6 +631,8 @@ async function start() {
       phones = update.phones;
       offline = update.offline;
       loaded.cameras = update.phones;
+      sensors = update.sensors;
+      if (!$('house').hidden) markSensors();
       record();
       fog.update();
       if (editor.cameras) showCameras();

@@ -77,7 +77,7 @@ service cloud.firestore {
                   || request.resource.data.state in ['connecting', 'ended', 'failed'])));
       }
 
-      // Health events are written by server functions; person events by the camera that saw them.
+      // Health events are written by server functions; person and movement events by the phone that noticed.
       match /events/{eventId} {
         function isOwnPersonEvent(event) {
           return isActiveDevice() && event.deviceId == request.auth.token.deviceId && event.type == 'person';
@@ -88,6 +88,16 @@ service cloud.firestore {
         }
 
         allow read: if isMember();
+
+        // A vibration phone writes what it felt, after the fact, in one go.
+        allow create: if isActiveDevice() && request.resource.data.deviceId == request.auth.token.deviceId
+          && get(/databases/$(database)/documents/households/$(householdId)/devices/$(request.auth.token.deviceId)).data.role == 'vibration'
+          && request.resource.data.type in ['knock', 'opened', 'forced_entry', 'tamper']
+          && isSound(request.resource.data) && request.resource.data.endedAt is timestamp
+          && request.resource.data.keys().hasOnly(['version', 'eventId', 'householdId', 'deviceId', 'type',
+            'startedAt', 'endedAt', 'confidence', 'clipId'])
+          && request.resource.data.version == 1 && request.resource.data.eventId == eventId
+          && request.resource.data.householdId == householdId && request.resource.data.clipId == null;
 
         allow create: if isOwnPersonEvent(request.resource.data) && isSound(request.resource.data)
           && request.resource.data.keys().hasOnly(['version', 'eventId', 'householdId', 'deviceId', 'type',

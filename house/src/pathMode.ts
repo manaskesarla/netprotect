@@ -1,4 +1,5 @@
 /** The weakest path screen: the choices, the route on the floor plan and the explanation. */
+import { sensorWorking, type Sensor } from './sensors';
 import type { Better } from './better';
 import { cellAt, floorCells } from './coverage';
 import { stoppedReason, type PhoneStatus } from './fog';
@@ -17,6 +18,8 @@ export type PathDeps = {
   cameras(): Camera[];
   /** Undefined in a browser, where there are no real phones. */
   phones(): PhoneStatus[] | null | undefined;
+  sensors(): Sensor[];
+  name(id: string): string | undefined;
   save(result: string): void;
   move(placement: Placement): void;
   /** Opens the burglar simulation with the phones that count. */
@@ -75,7 +78,11 @@ export class PathMode {
     const phones = this.deps.phones();
     if (!current || !phones) return this.deps.placements();
     const now = Date.now();
-    return this.deps.placements().filter((p) => stoppedReason(phones.find((x) => x.id === p.deviceId), now) === null);
+    return this.deps.placements().filter((p) =>
+      p.openingId === null
+        ? stoppedReason(phones.find((x) => x.id === p.deviceId), now) === null
+        : sensorWorking(this.deps.sensors().find((s) => s.id === p.deviceId), now),
+    );
   }
 
   private work(want: Job['want'], then = '') {
@@ -123,7 +130,7 @@ export class PathMode {
   }
 
   private cameraName(id: string) {
-    return this.deps.cameras().find((c) => c.id === id)?.name ?? 'A sensor';
+    return this.deps.name(id) ?? 'A sensor';
   }
 
   private explain(saved: Saved): [string, string][] {

@@ -72,7 +72,8 @@ private fun healthMessage(account: AccountViewModel): String {
             .put("lastSeenAt", phone.lastSeenMs ?: JSONObject.NULL).put("health", health ?: JSONObject.NULL)
     }
     val offline = (account.state as? AccountState.Home)?.offline == true
-    return JSONObject().put("type", "health").put("offline", offline).put("phones", phones).toString()
+    return JSONObject().put("type", "health").put("offline", offline).put("phones", phones)
+        .put("sensors", sensorList(account)).toString()
 }
 
 /** The camera phones the page may place, with their angles of view if they have reported them. */
@@ -82,6 +83,21 @@ private fun cameraList(phones: List<Phone>) = JSONArray(
             .putOpt("horizontalFov", it.health?.horizontalFov).putOpt("verticalFov", it.health?.verticalFov)
     },
 )
+
+/** The vibration phones, which the page fixes to doors and windows. */
+private fun sensorList(account: AccountViewModel) = JSONArray(
+    account.phones.filter { it.role == PhoneJob.Vibration.wireName }.map { phone ->
+        val felt = account.events.filter { it.deviceId == phone.id && it.type in MOVEMENT_EVENTS }
+            .maxOfOrNull { it.startedAtMs }
+        JSONObject().put("id", phone.id).put("name", phone.name)
+            .put("listening", phone.health?.detecting == true)
+            .put("status", phone.status ?: JSONObject.NULL)
+            .put("lastSeenAt", phone.lastSeenMs ?: JSONObject.NULL)
+            .put("lastEventAt", felt ?: JSONObject.NULL)
+    },
+)
+
+private val MOVEMENT_EVENTS = setOf("knock", "opened", "forced_entry")
 
 /** A web view that can show the app's own pages and nothing else. */
 @SuppressLint("SetJavaScriptEnabled")
@@ -197,6 +213,7 @@ private fun HousePage(householdId: String, account: AccountViewModel, modifier: 
                                             .put("plan", saved?.plan ?: JSONObject.NULL)
                                             .put("placements", saved?.placements ?: JSONObject.NULL)
                                             .put("cameras", cameraList(account.phones))
+                                            .put("sensors", sensorList(account))
                                             .put("fog", HouseStore(context.applicationContext).readFog(householdId) ?: JSONObject.NULL)
                                             .put("weakest", plans.loadWeakest() ?: JSONObject.NULL)
                                         reply.postMessage(answer.toString())

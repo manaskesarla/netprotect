@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -47,6 +49,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import com.netprotect.app.recording.RecordingWish
+import com.netprotect.app.sensor.SensorScreen
+import com.netprotect.app.sensor.SensorService
+import com.netprotect.app.sensor.SensorWish
 import com.netprotect.app.recording.RecordingStore
 import com.netprotect.app.recording.RecordingStatus
 import com.netprotect.app.recording.RecordingState
@@ -164,8 +169,8 @@ private fun NamePhone(camera: CameraViewModel) {
         SUGGESTED_NAMES.forEach { TextButton({ name = it }) { Text(it) } }
     }
     camera.jobs.forEach { option ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(job == option, { job = option })
+        Row(Modifier.selectable(job == option) { job = option }, verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(job == option, null, Modifier.padding(12.dp))
             Text(option.label)
         }
     }
@@ -183,8 +188,8 @@ private fun Paired(state: CameraState.Paired, onLeave: () -> Unit) {
     if (state.role == Job.Camera.wireName) {
         RecordingPanel(state.name)
     } else {
+        SensorScreen()
         PhoneCondition()
-        Text("Keep this screen open so the owner sees it as online.", textAlign = TextAlign.Center)
     }
     TextButton(onLeave) { Text("Back") }
 }
@@ -197,6 +202,7 @@ private fun Removed(onDone: () -> Unit) {
     var recordings by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(Unit) {
         RecordingService.stop(context)
+        if (SensorWish(context).wanted) SensorService.stop(context)
         delay(1_000) // Lets the last file finish.
         recordings = withContext(Dispatchers.IO) { RecordingStore.open(context).count() }
     }
