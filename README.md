@@ -70,3 +70,4 @@ Written for this project: the Android app (Kotlin, Compose), the 3D house (TypeS
 Test on real phones, measure the results above, run for 72 hours, and only then release version 1.0.0. The [demo script](docs/demo.md) and [draft release notes](docs/release-notes.md) are ready for that.
 
 The [project plan](docs/README.md) lists every step.
+8
